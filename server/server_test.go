@@ -103,7 +103,6 @@ func TestValidate(t *testing.T) {
 		{"core reuse high", func(p *RenderParams) { p.CoreReuse = 7 }, caps, "between 1 and 6"},
 		{"core reuse conflict", func(p *RenderParams) { p.CoreReuse, p.Reuse = 2, 2 }, caps, "cannot be combined"},
 		{"int8 bf16 mlp", func(p *RenderParams) { p.UseInt8RowFC2, p.UseSlowerBf16Mlp = true, true }, caps, "BF16 MLP"},
-		{"lup sparse", func(p *RenderParams) { p.LupEnabled, p.Sparse = true, "sol" }, caps, "does not go with"},
 		{"text enc 8b missing", func(p *RenderParams) { p.TextEncSize = "8b" }, caps, "8b text encoder"},
 		{"text enc 4b missing", func(p *RenderParams) { p.TextEncSize = "4b" }, caps, "4b text encoder"},
 		{"lora count", func(p *RenderParams) {
@@ -137,6 +136,21 @@ func TestValidate(t *testing.T) {
 		p.TextEncSize = size
 		if errs := p.Validate(capsEnc, exists); len(errs) != 0 {
 			t.Errorf("%s with adapters present rejected: %v", size, errs)
+		}
+	}
+	// lup + sparse is a supported combination (the engine rebuilds the
+	// sparse pass for the hi-res layout at the lup transition).
+	capsVeda := ModelCaps{HasFL2VA: true, HasRef2VA: true, HasVeda: true}
+	for _, method := range []string{"sol", "veda"} {
+		p := validParams()
+		p.LupEnabled, p.Sparse = true, method
+		if method == "sol" {
+			p.SolMinTokens = 100 // small geometry would otherwise stay dense
+		} else {
+			p.VedaSparsity = 0.9 // normalize() only snaps it for sparse=veda
+		}
+		if errs := p.Validate(capsVeda, exists); len(errs) != 0 {
+			t.Errorf("lup + %s rejected: %v", method, errs)
 		}
 	}
 }

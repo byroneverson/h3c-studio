@@ -301,9 +301,6 @@ function localErrors(p) {
   if (+$("core_reuse").value > 1 && +$("reuse").value > 1) {
     e.push("Core reuse and denoiser reuse cannot be combined.");
   }
-  if (p.lup_enabled && p.sparse !== "off") {
-    e.push("The latent upscaler does not go with Veda/Sol sparse attention yet.");
-  }
   return e;
 }
 
@@ -1119,14 +1116,12 @@ function syncSparseVisibility() {
 }
 
 /* Context hints the engine only enforces or warns about at render time:
- * Sol's token floor (typical clips stay dense at the default), Veda's
- * 8-step training regime (warning), and the lup/sparse conflict (hard
- * error in prepare_veda/prepare_sol). */
+ * Sol's token floor (typical clips stay dense at the default) and Veda's
+ * 8-step training regime (warning). */
 function syncFeatureHints() {
   const sparse = $("sparse").value;
   $("sol_hint").hidden = sparse !== "sol";
   $("veda_steps_hint").hidden = !(sparse === "veda" && +$("steps").value !== 8);
-  $("lup_sparse_warn").hidden = !($("lup_enabled").checked && sparse !== "off");
 }
 
 function bindForm() {

@@ -350,11 +350,8 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 			add("Latent upscaler start offset must be in [0, 1).")
 		}
 	}
-	/* The engine rejects lup with Veda/Sol at DiT prepare time ("does not go
-	 * with the latent upscaler yet"); surface it here instead. */
-	if p.LupEnabled && p.Sparse != "off" {
-		add("The latent upscaler does not go with Veda/Sol sparse attention yet.")
-	}
+	/* lup + Veda/Sol is a supported combination: the engine rebuilds the
+	 * sparse pass for the hi-res layout at the lup transition (P9). */
 	if len(p.Loras) > 8 {
 		add("At most 8 LoRAs.")
 	}
