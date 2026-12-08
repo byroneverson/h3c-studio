@@ -132,6 +132,7 @@ function params() {
     steps: +$("steps").value,
     layers: +$("layers").value,
     reuse: +$("reuse").value,
+    core_reuse: +$("core_reuse").value,
     seed: +$("seed").value,
     token_reduction: $("tokenReduction").checked,
     sparse: $("sparse").value,
@@ -145,6 +146,7 @@ function params() {
     run_mode: state.runMode,
     preview: $("previewToggle").checked,
     previewAllFrames: $("previewModeAll").checked,
+    preview_mode: $("preview_mode").value,
     refs: state.mode === "ref" ? state.refs.map((ref) => ({ ...ref })) : [],
     env: {},
     text_enc_size: $("text_enc_size").value,
@@ -215,6 +217,7 @@ function restore(p) {
   $("steps").value = p.steps || 4;
   $("layers").value = p.layers || 50;
   $("reuse").value = p.reuse || 1;
+  $("core_reuse").value = p.core_reuse ?? 1;
   $("seed").value = p.seed ?? 42;
   const frameIndex = state.legalFrames.indexOf(p.frames);
   $("frames").value = frameIndex >= 0 ? frameIndex : Math.max(0, state.legalFrames.findIndex((f) => f >= (p.frames || 22)));
@@ -230,6 +233,7 @@ function restore(p) {
   $("ssdStreaming").checked = !!p.ssd_streaming;
   $("previewToggle").checked = p.preview !== false;
   $(p.previewAllFrames ? "previewModeAll" : "previewModeSingle").checked = true;
+  $("preview_mode").value = p.preview_mode === "raw" ? "raw" : "estimate";
   $("zeroCopy").checked = p.env ? p.env.H3_ZERO_COPY_WEIGHTS === "0" : true;
   $("prefetchDepth").value = p.env?.H3_QWEN_PREFETCH_DEPTH || "";
   $("prefetchWorkers").value = p.env?.H3_QWEN_PREFETCH || "";
@@ -237,7 +241,7 @@ function restore(p) {
   state.loras = Array.isArray(p.loras) && p.loras.length ? p.loras : [];
   $("use_f16_dit").checked = !!p.use_f16_dit;
   $("lup_enabled").checked = !!p.lup_enabled;
-  $("lup_scale").value = p.lup_scale || 2.0;
+  $("lup_scale").value = p.lup_scale || 1.0;
   $("lup_denoise").value = p.lup_denoise || 0.75;
   $("lup_steps").value = p.lup_steps || 3;
   $("lup_shift").value = p.lup_shift ?? 6.0;
@@ -285,6 +289,20 @@ function localErrors(p) {
   if (state.mode === "anchor" && !state.first && !state.last) e.push("Set a first or last frame, or switch to Prompt mode.");
   if (state.refs.some((ref) => state.mode === "ref" && ref.kind === "video" && ref.mode === "replace" && !ref.pairedAudio)) {
     e.push("Choose replacement audio for every video in replace mode.");
+  }
+  /* Engine hard errors (h3_valid_config / DiT prepare) — mirror the
+   * server-side Validate so the form catches them before submission. */
+  if (p.use_int8_row_fc2 && p.use_slower_bf16_mlp) {
+    e.push("int8 row FC2 cannot be combined with the BF16 MLP.");
+  }
+  if (p.ssd_streaming && p.use_int8_row_fc2) {
+    e.push("SSD streaming uses original BF16 weights — turn off Fast int8 FC2.");
+  }
+  if (+$("core_reuse").value > 1 && +$("reuse").value > 1) {
+    e.push("Core reuse and denoiser reuse cannot be combined.");
+  }
+  if (p.lup_enabled && p.sparse !== "off") {
+    e.push("The latent upscaler does not go with Veda/Sol sparse attention yet.");
   }
   return e;
 }
@@ -376,6 +394,7 @@ function sync() {
   renderCanvasReadout(p);
   state.serverErrors = [];
   renderErrors(p);
+  syncFeatureHints();
   saveSettings(state.session, snapshot());
   refreshCommand(p);
 }
@@ -991,6 +1010,8 @@ function renderModelChecks(info) {
     row(info.has_fl2va ? "ok" : "bad", "FL2VA pipeline — required for every render", info.has_fl2va ? "" : "FL2VA/transformer/config.json missing"),
     row(info.has_ref2va ? "ok" : "warn", "Ref2VA pipeline — needed for references", info.has_ref2va ? "" : "Ref2VA/transformer/model.safetensors.index.json missing"),
     row(info.has_veda ? "ok" : "info", "Veda predictor — optional sparse attention", info.has_veda ? "" : "veda/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors missing"),
+    row(info.has_text_enc_8b ? "ok" : "info", "8b text encoder adapter — optional", info.has_text_enc_8b ? "" : "FL2VA/text_encoder_8b/adapter (or Ref2VA) missing"),
+    row(info.has_text_enc_4b ? "ok" : "info", "4b text encoder adapter — optional", info.has_text_enc_4b ? "" : "FL2VA/text_encoder_4b/adapter (or Ref2VA) missing"),
     row(info.broken_links.length ? "bad" : "ok", info.broken_links.length ? `${info.broken_links.length} broken symlink(s)` : "Symlinks resolve", info.broken_links.slice(0, 4).join(", ")),
     row("info", `Size on disk: ${fmtBytes(info.size_bytes)}`, ""),
     row(info.h3_runs ? "ok" : "bad", "h3 binary runs", info.h3_error ? `${info.h3} — ${info.h3_error}` : info.h3),
@@ -1097,12 +1118,23 @@ function syncSparseVisibility() {
   $("sol_fields").hidden = method !== "sol";
 }
 
+/* Context hints the engine only enforces or warns about at render time:
+ * Sol's token floor (typical clips stay dense at the default), Veda's
+ * 8-step training regime (warning), and the lup/sparse conflict (hard
+ * error in prepare_veda/prepare_sol). */
+function syncFeatureHints() {
+  const sparse = $("sparse").value;
+  $("sol_hint").hidden = sparse !== "sol";
+  $("veda_steps_hint").hidden = !(sparse === "veda" && +$("steps").value !== 8);
+  $("lup_sparse_warn").hidden = !($("lup_enabled").checked && sparse !== "off");
+}
+
 function bindForm() {
-  ["steps", "layers", "reuse", "seed", "frames", "label", "internal", "tokenReduction",
+  ["steps", "layers", "reuse", "core_reuse", "seed", "frames", "label", "internal", "tokenReduction",
     "sol_tau", "sol_min_tokens", "sol_start_fraction",
     "veda_sparsity", "veda_reference_sparsity", "use_int8_row_fc2", "ssdStreaming",
     "zeroCopy", "prefetchDepth", "prefetchWorkers", "previewModeSingle", "previewModeAll",
-    "text_enc_size", "use_f16_dit",
+    "preview_mode", "text_enc_size", "use_f16_dit",
     "lup_enabled", "lup_scale", "lup_denoise", "lup_steps", "lup_shift", "lup_start_offset",
     "reference_image_size", "use_reference_rope", "use_slower_bf16_mlp", "use_slower_bf16_qkv", "use_slower_bf16_attention_output",
     "use_slower_row_major_attention_output", "use_slower_unfused_int8_inputs", "use_slower_unfused_qkv_rope",
@@ -1237,6 +1269,11 @@ async function init() {
   vedaOption.textContent = cfg.model_info.has_veda ?
     "Veda — learned tile dropping" :
     "Veda — needs the veda/ predictor bundle";
+  for (const [value, has] of [["8b", cfg.model_info.has_text_enc_8b], ["4b", cfg.model_info.has_text_enc_4b]]) {
+    const option = $("text_enc_size").querySelector(`option[value="${value}"]`);
+    option.disabled = !has;
+    option.textContent = has ? value : `${value} — adapter missing`;
+  }
   if (!cfg.ffmpeg || !cfg.ffprobe) {
     toast("ffmpeg/ffprobe not found — thumbnails, frame extraction and the timeline won't work.", { kind: "error", hint: "Install with `brew install ffmpeg`, or set H3_FFMPEG / H3_FFPROBE." });
   }

@@ -92,7 +92,8 @@ func sameWorkload(a, b RenderParams) bool {
 		a.UseSlowerDynamicFc1K == b.UseSlowerDynamicFc1K &&
 		a.UseSlowerGroupedQuantizer == b.UseSlowerGroupedQuantizer &&
 		a.Mode == b.Mode &&
-		a.PreviewOn() == b.PreviewOn()
+		a.PreviewOn() == b.PreviewOn() &&
+		a.PreviewMode == b.PreviewMode
 }
 
 func median(values []float64) float64 {

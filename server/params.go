@@ -40,58 +40,61 @@ type Lora struct {
 
 // RenderParams is the render request the UI sends (and setting.json stores).
 type RenderParams struct {
-	Session                      string            `json:"session_name"`
-	Label                        string            `json:"label"`
-	Mode                         string            `json:"mode"` // "ref" | "anchor" | "text"
-	Prompt                       string            `json:"prompt"`
-	Width                        int               `json:"width"`
-	Height                       int               `json:"height"`
-	RenderWidth                  int               `json:"render_width"`
-	RenderHeight                 int               `json:"render_height"`
-	Frames                       int               `json:"frames"`
-	Steps                        int               `json:"steps"`
-	Layers                       int               `json:"layers"`
-	Reuse                        int               `json:"reuse"`
-	CoreReuse                    int               `json:"core_reuse"`
-	Seed                         int64             `json:"seed"`
-	TokenReduction               bool              `json:"token_reduction"`
-	SSDStreaming                 bool              `json:"ssd_streaming"`
-	UseInt8RowFC2                bool              `json:"use_int8_row_fc2"`
-	Sparse                       string            `json:"sparse"` // "off", "sol" or "veda"
-	SolTau                       float32           `json:"sol_tau"`
-	SolMinTokens                 int               `json:"sol_min_tokens"`
-	SolStartFraction             *float32          `json:"sol_start_fraction"` // nil: the engine default
-	VedaSparsity                 float32           `json:"veda_sparsity"`
-	VedaReferenceSparsity        float32           `json:"veda_reference_sparsity"`
-	TextEncSize                  string            `json:"text_enc_size"`
-	UseF16Dit                    bool              `json:"use_f16_dit"`
-	Loras                        []Lora            `json:"loras"`
-	LupLoras                     []Lora            `json:"lup_loras"`
-	LupEnabled                   bool              `json:"lup_enabled"`
-	LupScale                     float32           `json:"lup_scale"`
-	LupDenoise                   float32           `json:"lup_denoise"`
-	LupSteps                     int               `json:"lup_steps"`
-	LupShift                     int               `json:"lup_shift"`
-	LupStartOffset               float32           `json:"lup_start_offset"`
-	ReferenceImageSize           bool              `json:"reference_image_size"` // true for "max", false for "match"
-	UseReferenceRope             bool              `json:"use_reference_rope"`
-	UseSlowerBf16Mlp             bool              `json:"use_slower_bf16_mlp"`
-	UseSlowerBf16Qkv             bool              `json:"use_slower_bf16_qkv"`
-	UseSlowerBf16AttentionOutput bool              `json:"use_slower_bf16_attention_output"`
-	UseSlowerRowMajorAttention   bool              `json:"use_slower_row_major_attention_output"`
-	UseSlowerUnfusedInt8Inputs   bool              `json:"use_slower_unfused_int8_inputs"`
-	UseSlowerUnfusedQkvRope      bool              `json:"use_slower_unfused_qkv_rope"`
-	UseSlowerScalarQkvRms        bool              `json:"use_slower_scalar_qkv_rms"`
-	UseSlowerUncachedInt8Scales  bool              `json:"use_slower_uncached_int8_scales"`
-	UseSlowerDynamicFc1K         bool              `json:"use_slower_dynamic_fc1_k"`
-	UseSlowerGroupedQuantizer    bool              `json:"use_slower_grouped_quantizer"`
-	RunMode                      string            `json:"run_mode"`
-	Preview                      *bool             `json:"preview"`
-	PreviewAllFrames             bool              `json:"previewAllFrames"`
-	Refs                         []Ref             `json:"refs"`
-	FirstFrame                   string            `json:"first_frame"`
-	LastFrame                    string            `json:"last_frame"`
-	Env                          map[string]string `json:"env"`
+	Session                      string   `json:"session_name"`
+	Label                        string   `json:"label"`
+	Mode                         string   `json:"mode"` // "ref" | "anchor" | "text"
+	Prompt                       string   `json:"prompt"`
+	Width                        int      `json:"width"`
+	Height                       int      `json:"height"`
+	RenderWidth                  int      `json:"render_width"`
+	RenderHeight                 int      `json:"render_height"`
+	Frames                       int      `json:"frames"`
+	Steps                        int      `json:"steps"`
+	Layers                       int      `json:"layers"`
+	Reuse                        int      `json:"reuse"`
+	CoreReuse                    int      `json:"core_reuse"`
+	Seed                         int64    `json:"seed"`
+	TokenReduction               bool     `json:"token_reduction"`
+	SSDStreaming                 bool     `json:"ssd_streaming"`
+	UseInt8RowFC2                bool     `json:"use_int8_row_fc2"`
+	Sparse                       string   `json:"sparse"` // "off", "sol" or "veda"
+	SolTau                       float32  `json:"sol_tau"`
+	SolMinTokens                 int      `json:"sol_min_tokens"`
+	SolStartFraction             *float32 `json:"sol_start_fraction"` // nil: the engine default
+	VedaSparsity                 float32  `json:"veda_sparsity"`
+	VedaReferenceSparsity        float32  `json:"veda_reference_sparsity"`
+	TextEncSize                  string   `json:"text_enc_size"`
+	UseF16Dit                    bool     `json:"use_f16_dit"`
+	Loras                        []Lora   `json:"loras"`
+	LupLoras                     []Lora   `json:"lup_loras"`
+	LupEnabled                   bool     `json:"lup_enabled"`
+	LupScale                     float32  `json:"lup_scale"`
+	LupDenoise                   float32  `json:"lup_denoise"`
+	LupSteps                     int      `json:"lup_steps"`
+	LupShift                     int      `json:"lup_shift"`
+	LupStartOffset               float32  `json:"lup_start_offset"`
+	ReferenceImageSize           bool     `json:"reference_image_size"` // true for "max", false for "match"
+	UseReferenceRope             bool     `json:"use_reference_rope"`
+	UseSlowerBf16Mlp             bool     `json:"use_slower_bf16_mlp"`
+	UseSlowerBf16Qkv             bool     `json:"use_slower_bf16_qkv"`
+	UseSlowerBf16AttentionOutput bool     `json:"use_slower_bf16_attention_output"`
+	UseSlowerRowMajorAttention   bool     `json:"use_slower_row_major_attention_output"`
+	UseSlowerUnfusedInt8Inputs   bool     `json:"use_slower_unfused_int8_inputs"`
+	UseSlowerUnfusedQkvRope      bool     `json:"use_slower_unfused_qkv_rope"`
+	UseSlowerScalarQkvRms        bool     `json:"use_slower_scalar_qkv_rms"`
+	UseSlowerUncachedInt8Scales  bool     `json:"use_slower_uncached_int8_scales"`
+	UseSlowerDynamicFc1K         bool     `json:"use_slower_dynamic_fc1_k"`
+	UseSlowerGroupedQuantizer    bool     `json:"use_slower_grouped_quantizer"`
+	RunMode                      string   `json:"run_mode"`
+	Preview                      *bool    `json:"preview"`
+	PreviewAllFrames             bool     `json:"previewAllFrames"`
+	// PreviewMode is the engine's "preview-mode": "estimate" (default,
+	// reconstructs the clean sample) or "raw" (literal noisy sample).
+	PreviewMode string            `json:"preview_mode"`
+	Refs        []Ref             `json:"refs"`
+	FirstFrame  string            `json:"first_frame"`
+	LastFrame   string            `json:"last_frame"`
+	Env         map[string]string `json:"env"`
 }
 
 // H3Config matches the C/Objective-C JSON configuration structure exactly.
@@ -175,6 +178,9 @@ func (p *RenderParams) normalize() {
 	if p.Reuse == 0 {
 		p.Reuse = 1
 	}
+	if p.CoreReuse <= 0 {
+		p.CoreReuse = 1 // engine default
+	}
 	if p.Steps == 0 {
 		p.Steps = 4
 	}
@@ -227,6 +233,9 @@ func (p *RenderParams) normalize() {
 	if p.RunMode != "interactive" {
 		p.RunMode = "oneshot"
 	}
+	if p.PreviewMode == "" {
+		p.PreviewMode = "estimate"
+	}
 	switch {
 	case p.Mode == "ref" || p.Mode == "anchor" || p.Mode == "text":
 	case len(p.Refs) > 0:
@@ -262,9 +271,11 @@ func snapFrames(requested int) int {
 
 // ModelCaps is what the configured checkpoint can run.
 type ModelCaps struct {
-	HasFL2VA  bool
-	HasRef2VA bool
-	HasVeda   bool
+	HasFL2VA     bool
+	HasRef2VA    bool
+	HasVeda      bool
+	HasTextEnc8B bool
+	HasTextEnc4B bool
 }
 
 // Validate returns human-readable problems with a render request.
@@ -297,11 +308,28 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	if p.Reuse < 1 || p.Reuse > 3 {
 		add("Reuse must be 1, 2 or 3.")
 	}
-	if p.CoreReuse < 0 || p.CoreReuse > 16 {
-		add("Core reuse must be between 0 and 16.")
+	/* Engine ranges (h3_valid_config): core reuse [1, 6] and it cannot be
+	 * combined with denoiser reuse; int8 row FC2 cannot be combined with
+	 * the BF16 MLP. */
+	if p.CoreReuse < 1 || p.CoreReuse > 6 {
+		add("Core reuse must be between 1 and 6.")
+	}
+	if p.CoreReuse > 1 && p.Reuse > 1 {
+		add("Core reuse and denoiser reuse cannot be combined.")
+	}
+	if p.UseInt8RowFC2 && p.UseSlowerBf16Mlp {
+		add("int8 row FC2 cannot be combined with the BF16 MLP.")
 	}
 	switch p.TextEncSize {
-	case "32b", "8b", "4b":
+	case "32b":
+	case "8b":
+		if !caps.HasTextEnc8B {
+			add("The model directory is missing the 8b text encoder adapter (FL2VA/text_encoder_8b/adapter or Ref2VA/text_encoder_8b/adapter).")
+		}
+	case "4b":
+		if !caps.HasTextEnc4B {
+			add("The model directory is missing the 4b text encoder adapter (FL2VA/text_encoder_4b/adapter or Ref2VA/text_encoder_4b/adapter).")
+		}
 	default:
 		add("Text encoder size must be 32b, 8b or 4b.")
 	}
@@ -321,6 +349,32 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 		if p.LupStartOffset < 0 || p.LupStartOffset >= 1 {
 			add("Latent upscaler start offset must be in [0, 1).")
 		}
+	}
+	/* The engine rejects lup with Veda/Sol at DiT prepare time ("does not go
+	 * with the latent upscaler yet"); surface it here instead. */
+	if p.LupEnabled && p.Sparse != "off" {
+		add("The latent upscaler does not go with Veda/Sol sparse attention yet.")
+	}
+	if len(p.Loras) > 8 {
+		add("At most 8 LoRAs.")
+	}
+	if len(p.LupLoras) > 8 {
+		add("At most 8 lup LoRAs.")
+	}
+	for i, lora := range p.Loras {
+		if lora.Strength < 0 {
+			add("LoRA %d has a negative strength.", i+1)
+		}
+	}
+	for i, lora := range p.LupLoras {
+		if lora.Strength < 0 {
+			add("lup LoRA %d has a negative strength.", i+1)
+		}
+	}
+	switch p.PreviewMode {
+	case "estimate", "raw":
+	default:
+		add("Preview mode must be raw or estimate.")
 	}
 	if !caps.HasFL2VA {
 		add("The model directory has no FL2VA/ pipeline, which every render needs.")
@@ -521,7 +575,7 @@ func writeConfigJson(p RenderParams, model, inputs, output string) string {
 
 	if p.PreviewOn() {
 		cfg.Show = true
-		cfg.PreviewMode = "estimate"
+		cfg.PreviewMode = p.PreviewMode
 		if p.PreviewAllFrames {
 			cfg.PreviewFrames = 999
 		}
@@ -606,14 +660,16 @@ func BuildInteractiveCommands(p RenderParams, inputs, outputs string) []string {
 		fmt.Sprintf("!steps %d", p.Steps),
 		fmt.Sprintf("!layers %d", p.Layers),
 	}
-	if p.CoreReuse != 0 {
-		commands = append(commands, fmt.Sprintf("!core-reuse %d", p.CoreReuse))
-	} else {
-		commands = append(commands, fmt.Sprintf("!reuse %d", p.Reuse))
-	}
-	commands = append(commands, fmt.Sprintf("!seed %d", p.Seed))
+	/* Both reuse knobs are always set: the engine only forbids core-reuse
+	 * and denoiser-reuse being > 1 together (Validate rejects that), so
+	 * emitting both cannot conflict, and skipping either would let a
+	 * resident session inherit the previous render's value. */
+	commands = append(commands,
+		fmt.Sprintf("!reuse %d", p.Reuse),
+		fmt.Sprintf("!core-reuse %d", p.CoreReuse),
+		fmt.Sprintf("!seed %d", p.Seed))
 	if p.PreviewOn() {
-		commands = append(commands, "!show on", "!preview-mode estimate")
+		commands = append(commands, "!show on", "!preview-mode "+p.PreviewMode)
 	} else {
 		commands = append(commands, "!show off")
 	}

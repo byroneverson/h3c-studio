@@ -12,22 +12,30 @@ import (
 
 // ModelInfo is the setup check shown in the Model dialog.
 type ModelInfo struct {
-	Path        string   `json:"path"`
-	Exists      bool     `json:"exists"`
-	HasFL2VA    bool     `json:"has_fl2va"`
-	HasRef2VA   bool     `json:"has_ref2va"`
-	HasVeda     bool     `json:"has_veda"`
-	BrokenLinks []string `json:"broken_links"`
-	SizeBytes   int64    `json:"size_bytes"`
-	H3          string   `json:"h3"`
-	H3Runs      bool     `json:"h3_runs"`
-	H3Error     string   `json:"h3_error,omitempty"`
-	FFmpeg      string   `json:"ffmpeg"`
-	FFprobe     string   `json:"ffprobe"`
+	Path         string   `json:"path"`
+	Exists       bool     `json:"exists"`
+	HasFL2VA     bool     `json:"has_fl2va"`
+	HasRef2VA    bool     `json:"has_ref2va"`
+	HasVeda      bool     `json:"has_veda"`
+	HasTextEnc8B bool     `json:"has_text_enc_8b"`
+	HasTextEnc4B bool     `json:"has_text_enc_4b"`
+	BrokenLinks  []string `json:"broken_links"`
+	SizeBytes    int64    `json:"size_bytes"`
+	H3           string   `json:"h3"`
+	H3Runs       bool     `json:"h3_runs"`
+	H3Error      string   `json:"h3_error,omitempty"`
+	FFmpeg       string   `json:"ffmpeg"`
+	FFprobe      string   `json:"ffprobe"`
 }
 
 func (m ModelInfo) Caps() ModelCaps {
-	return ModelCaps{HasFL2VA: m.HasFL2VA, HasRef2VA: m.HasRef2VA, HasVeda: m.HasVeda}
+	return ModelCaps{
+		HasFL2VA:     m.HasFL2VA,
+		HasRef2VA:    m.HasRef2VA,
+		HasVeda:      m.HasVeda,
+		HasTextEnc8B: m.HasTextEnc8B,
+		HasTextEnc4B: m.HasTextEnc4B,
+	}
 }
 
 type modelCache struct {
@@ -56,6 +64,15 @@ func (c *Config) InspectModel(refresh bool) ModelInfo {
 		info.HasFL2VA = FileExists(filepath.Join(model, "FL2VA", "transformer", "config.json"))
 		info.HasRef2VA = FileExists(filepath.Join(model, "Ref2VA", "transformer", "model.safetensors.index.json"))
 		info.HasVeda = FileExists(filepath.Join(model, "veda", "minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors"))
+		/* The 8b/4b text-encoder adapters live in either pipeline directory
+		 * (whichever the render resolves); each needs its adapter/ weight
+		 * store, which is what actually fails the load when missing. */
+		encAdapter := func(size string) bool {
+			return DirExists(filepath.Join(model, "FL2VA", "text_encoder_"+size, "adapter")) ||
+				DirExists(filepath.Join(model, "Ref2VA", "text_encoder_"+size, "adapter"))
+		}
+		info.HasTextEnc8B = encAdapter("8b")
+		info.HasTextEnc4B = encAdapter("4b")
 		_ = filepath.WalkDir(model, func(path string, entry fs.DirEntry, err error) error {
 			if err != nil {
 				return nil

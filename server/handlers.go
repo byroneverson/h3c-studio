@@ -389,7 +389,41 @@ func (a *App) parseRender(raw map[string]any) (RenderParams, []string) {
 		abs, err := a.cfg.InputPath(p.Session, name)
 		return err == nil && FileExists(abs)
 	}
-	return p, p.Validate(a.cfg.InspectModel(false).Caps(), exists)
+	errs := p.Validate(a.cfg.InspectModel(false).Caps(), exists)
+	return p, append(errs, loraPathErrors(a.cfg, p)...)
+}
+
+// loraPathErrors verifies every LoRA path resolves to something h3 can
+// actually open: a .safetensors file or a directory of shards, resolved the
+// same way the one-shot config and the REPL commands resolve them (absolute,
+// or relative to the session's inputs/).
+func loraPathErrors(cfg *Config, p RenderParams) []string {
+	errs := []string{}
+	dir, err := cfg.SessionDir(p.Session)
+	if err != nil {
+		return nil // session problems are reported by the session endpoints
+	}
+	inputs := filepath.Join(dir, "inputs")
+	check := func(label string, loras []Lora) {
+		for i, lora := range loras {
+			name := strings.TrimSpace(lora.Path)
+			if name == "" {
+				errs = append(errs, fmt.Sprintf("%s %d has an empty path.", label, i+1))
+				continue
+			}
+			abs := resolveLoraPath(inputs, name)
+			if strings.HasSuffix(name, ".safetensors") {
+				if !FileExists(abs) {
+					errs = append(errs, fmt.Sprintf("%s %d (%s) is not a file.", label, i+1, name))
+				}
+			} else if !DirExists(abs) {
+				errs = append(errs, fmt.Sprintf("%s %d (%s) is not a directory of safetensors shards.", label, i+1, name))
+			}
+		}
+	}
+	check("LoRA", p.Loras)
+	check("lup LoRA", p.LupLoras)
+	return errs
 }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request) {

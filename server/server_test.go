@@ -100,6 +100,25 @@ func TestValidate(t *testing.T) {
 		{"env key", func(p *RenderParams) { p.Env = map[string]string{"DYLD_INSERT_LIBRARIES": "/tmp/x.dylib"} }, caps, "not allowed"},
 		{"env value", func(p *RenderParams) { p.Env = map[string]string{"H3_X": "a\nb"} }, caps, "invalid value"},
 		{"steps", func(p *RenderParams) { p.Steps = 1 }, caps, "Steps"},
+		{"core reuse high", func(p *RenderParams) { p.CoreReuse = 7 }, caps, "between 1 and 6"},
+		{"core reuse conflict", func(p *RenderParams) { p.CoreReuse, p.Reuse = 2, 2 }, caps, "cannot be combined"},
+		{"int8 bf16 mlp", func(p *RenderParams) { p.UseInt8RowFC2, p.UseSlowerBf16Mlp = true, true }, caps, "BF16 MLP"},
+		{"lup sparse", func(p *RenderParams) { p.LupEnabled, p.Sparse = true, "sol" }, caps, "does not go with"},
+		{"text enc 8b missing", func(p *RenderParams) { p.TextEncSize = "8b" }, caps, "8b text encoder"},
+		{"text enc 4b missing", func(p *RenderParams) { p.TextEncSize = "4b" }, caps, "4b text encoder"},
+		{"lora count", func(p *RenderParams) {
+			p.Loras = make([]Lora, 9)
+			for i := range p.Loras {
+				p.Loras[i] = Lora{Path: "a.safetensors"}
+			}
+		}, caps, "At most 8 LoRAs"},
+		{"lup lora count", func(p *RenderParams) {
+			p.LupLoras = make([]Lora, 9)
+		}, caps, "At most 8 lup LoRAs"},
+		{"lora strength", func(p *RenderParams) {
+			p.Loras = []Lora{{Path: "a.safetensors", Strength: -0.5}}
+		}, caps, "negative strength"},
+		{"preview mode", func(p *RenderParams) { p.PreviewMode = "bogus" }, caps, "raw or estimate"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -110,6 +129,15 @@ func TestValidate(t *testing.T) {
 				t.Fatalf("errors %q do not mention %q", errs, tc.want)
 			}
 		})
+	}
+	// A present adapter directory makes 8b/4b selectable.
+	capsEnc := ModelCaps{HasFL2VA: true, HasRef2VA: true, HasTextEnc8B: true, HasTextEnc4B: true}
+	for _, size := range []string{"8b", "4b"} {
+		p := validParams()
+		p.TextEncSize = size
+		if errs := p.Validate(capsEnc, exists); len(errs) != 0 {
+			t.Errorf("%s with adapters present rejected: %v", size, errs)
+		}
 	}
 }
 
@@ -267,7 +295,8 @@ func TestBuildInteractiveCommands(t *testing.T) {
 	// A resident session carries state between renders, so every knob is
 	// set explicitly even at defaults.
 	for _, want := range []string{"!first free", "!last free", "!text-enc 32b",
-		"!f16-dit off", "!reference-rope off", "!lora free", "!lup-lora free", "!lup off"} {
+		"!f16-dit off", "!reference-rope off", "!lora free", "!lup-lora free", "!lup off",
+		"!reuse 1", "!core-reuse 1", "!preview-mode estimate"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("commands missing %q:\n%s", want, joined)
 		}
@@ -299,6 +328,28 @@ func TestBuildInteractiveCommandsRefKinds(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("commands missing %q:\n%s", want, joined)
 		}
+	}
+}
+
+func TestPreviewModePlumbing(t *testing.T) {
+	p := validParams()
+	p.PreviewMode = "raw"
+	joined := strings.Join(BuildInteractiveCommands(p, "/in", "/work"), "\n")
+	if !strings.Contains(joined, "!preview-mode raw") {
+		t.Errorf("interactive commands missing raw preview mode:\n%s", joined)
+	}
+	inputs := t.TempDir()
+	got := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4")
+	data, err := os.ReadFile(got[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg["preview-mode"] != "raw" {
+		t.Errorf("config preview-mode = %v, want raw", cfg["preview-mode"])
 	}
 }
 

@@ -160,7 +160,8 @@
           <label>Layers<input type="number" id="layers" min="35" max="50" value="50"></label>
           <label>Reuse<input type="number" id="reuse" min="1" max="3" value="1"></label>
         </div>
-        <div class="fields three">
+        <div class="fields">
+          <label>Core reuse<input type="number" id="core_reuse" min="1" max="6" value="1"><em>re-runs the DiT core; cannot combine with Reuse &gt; 1</em></label>
           <label>Text Encoder<select id="text_enc_size">
             <option value="32b">32b</option>
             <option value="8b">8b</option>
@@ -180,10 +181,12 @@
           <label>Min tokens<input type="number" id="sol_min_tokens" step="1024" min="0" value="12288"></label>
           <label>Dense-start fraction<input type="number" id="sol_start_fraction" step="0.05" min="0" max="0.95" value="0.2"></label>
         </div>
+        <p class="hint" id="sol_hint" hidden>Sol only routes tokens below Min tokens — a typical 512² render totals ~1,700 tokens, so it stays dense at the 12,288 default. Lower min-tokens to force routing.</p>
         <div class="fields" id="veda_fields" hidden>
           <label>Sparsity<input type="number" id="veda_sparsity" step="0.05" min="0.05" max="0.99" value="0.9"></label>
           <label>Reference sparsity<input type="number" id="veda_reference_sparsity" step="0.05" min="0" max="0.99" value="0"></label>
         </div>
+        <p class="hint" id="veda_steps_hint" hidden>The released Veda predictor was trained for 8 steps; rendering with other step counts may degrade quality (the Turbo LoRA workflow pairs with 8).</p>
         <label class="check"><input type="checkbox" id="use_int8_row_fc2"> Fast int8 FC2<em>M5 only</em></label>
         <label class="check"><input type="checkbox" id="use_f16_dit"> Use float16 DiT<em>M1 optimized</em></label>
       </div>
@@ -191,14 +194,15 @@
       <div class="block">
         <h2>Latent Upscaler</h2>
         <label class="check"><input type="checkbox" id="lup_enabled"> Enable latent upscaler</label>
+        <p class="warn" id="lup_sparse_warn" hidden>The latent upscaler does not go with Veda/Sol sparse attention yet — the engine will refuse this render.</p>
         <div class="fields">
-          <label>Steps<input type="number" id="lup_steps" step="1" min="1" max="80" value="3"></label>
-          <label>Scale<input type="number" id="lup_scale" min="0.5" max="8" value="2"></label>
+          <label>Steps<input type="number" id="lup_steps" step="1" min="2" max="1000" value="3"></label>
+          <label>Scale<input type="number" id="lup_scale" step="0.5" min="1" max="4" value="1"></label>
         </div>
         <div class="fields three">
-          <label>Denoise<input type="number" id="lup_denoise" step="0.05" min="0" max="1" value="0.75"></label>
-          <label>Start Offset<input type="number" id="lup_start_offset" min="0" max="1" value="0.5"></label>
-          <label>Sigma Shift<input type="number" id="lup_shift" step="1" min="3" max="12" value="6"></label>
+          <label>Denoise<input type="number" id="lup_denoise" step="0.05" min="0.05" max="1" value="0.75"></label>
+          <label>Start Offset<input type="number" id="lup_start_offset" step="0.05" min="0" max="0.95" value="0.5"></label>
+          <label>Sigma Shift<input type="number" id="lup_shift" step="1" min="1" max="64" value="6"></label>
         </div>
       </div>
 
@@ -210,12 +214,13 @@
         <div class="cmd">
           <button type="button" id="add-lora-btn">Add +</button>
         </div>
+        <p class="hint">Path to a .safetensors file or a directory of safetensors shards; relative paths resolve against the session's inputs/ folder. Strength scales the merge — 0 skips the LoRA. Tested with minimax_h3_turbo_v4_step600.safetensors, which pairs with ~8-step renders.</p>
       </div>
 
       <template id="lora-row-template">
           <div class="fields three lora-row">
-              <input type="text" class="lora-path" placeholder="Path to LoRA directory" autocomplete="off">
-              <input type="number" class="lora-strength" min="0.0" max="1.0" step="0.05" value="1.0">
+              <input type="text" class="lora-path" placeholder="Path to .safetensors file or shard directory" autocomplete="off">
+              <input type="number" class="lora-strength" min="0" step="0.05" value="1.0" aria-label="LoRA strength">
               <button type="button" class="remove-lora-btn">Remove</button>
           </div>
       </template>
@@ -232,18 +237,19 @@
 
       <details class="block">
         <summary><h2>Extra Arguments</h2></summary>
-        <label class="check"><input type="checkbox" id="reference_image_size" checked> reference_image_size = max</label>
-        <label class="check"><input type="checkbox" id="use_reference_rope" checked> use_reference_rope</label>
-        <label class="check"><input type="checkbox" id="use_slower_bf16_mlp" checked> use_slower_bf16_mlp</label>
-        <label class="check"><input type="checkbox" id="use_slower_bf16_qkv" checked> use_slower_bf16_qkv</label>
-        <label class="check"><input type="checkbox" id="use_slower_bf16_attention_output" checked> use_slower_bf16_attention_output</label>
-        <label class="check"><input type="checkbox" id="use_slower_row_major_attention_output" checked> use_slower_row_major_attention_output</label>
-        <label class="check"><input type="checkbox" id="use_slower_unfused_int8_inputs" checked> use_slower_unfused_int8_inputs</label>
-        <label class="check"><input type="checkbox" id="use_slower_unfused_qkv_rope" checked> use_slower_unfused_qkv_rope</label>
-        <label class="check"><input type="checkbox" id="use_slower_scalar_qkv_rms" checked> use_slower_scalar_qkv_rms</label>
-        <label class="check"><input type="checkbox" id="use_slower_uncached_int8_scales" checked> use_slower_uncached_int8_scales</label>
-        <label class="check"><input type="checkbox" id="use_slower_dynamic_fc1_k" checked> use_slower_dynamic_fc1_k</label>
-        <label class="check"><input type="checkbox" id="use_slower_grouped_quantizer" checked> use_slower_grouped_quantizer</label>
+        <p class="hint">Defaults match h3.c's engine defaults (all off / match). The use_slower_* boxes are diagnostic fallbacks that replace one fused or fast kernel path at a time — leave them off unless a debug session says otherwise.</p>
+        <label class="check"><input type="checkbox" id="reference_image_size"> reference_image_size = max<em>unchecked = match the reference to the render grid (engine default)</em></label>
+        <label class="check"><input type="checkbox" id="use_reference_rope"> use_reference_rope<em>spatial RoPE for references</em></label>
+        <label class="check"><input type="checkbox" id="use_slower_bf16_mlp"> use_slower_bf16_mlp<em>cannot combine with Fast int8 FC2</em></label>
+        <label class="check"><input type="checkbox" id="use_slower_bf16_qkv"> use_slower_bf16_qkv</label>
+        <label class="check"><input type="checkbox" id="use_slower_bf16_attention_output"> use_slower_bf16_attention_output</label>
+        <label class="check"><input type="checkbox" id="use_slower_row_major_attention_output"> use_slower_row_major_attention_output</label>
+        <label class="check"><input type="checkbox" id="use_slower_unfused_int8_inputs"> use_slower_unfused_int8_inputs</label>
+        <label class="check"><input type="checkbox" id="use_slower_unfused_qkv_rope"> use_slower_unfused_qkv_rope</label>
+        <label class="check"><input type="checkbox" id="use_slower_scalar_qkv_rms"> use_slower_scalar_qkv_rms</label>
+        <label class="check"><input type="checkbox" id="use_slower_uncached_int8_scales"> use_slower_uncached_int8_scales</label>
+        <label class="check"><input type="checkbox" id="use_slower_dynamic_fc1_k"> use_slower_dynamic_fc1_k</label>
+        <label class="check"><input type="checkbox" id="use_slower_grouped_quantizer"> use_slower_grouped_quantizer</label>
       </details>
 
       <div class="block">
@@ -252,6 +258,12 @@
         <div class="radio-group" id="previewModeGroup">
           <label class="check"><input type="radio" name="previewMode" id="previewModeSingle" value="single" checked> Single frame<em>middle frame of the middle chunk</em></label>
           <label class="check"><input type="radio" name="previewMode" id="previewModeAll" value="all"> All frames in chunk<em>One-shot only · reveals motion at no extra decode cost</em></label>
+        </div>
+        <div class="fields">
+          <label>Preview style<select id="preview_mode">
+            <option value="estimate">estimate — reconstructed clean sample (x0)</option>
+            <option value="raw">raw — literal noisy sample</option>
+          </select></label>
         </div>
         <details class="cmd"><summary>Command</summary><pre id="cmdPreview"></pre></details>
       </div>

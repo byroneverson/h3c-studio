@@ -139,6 +139,56 @@ func TestRenderValidationAndCommand(t *testing.T) {
 	}
 }
 
+func TestLoraPathValidation(t *testing.T) {
+	app, cfg := newTestApp(t, false)
+	inputs, _ := cfg.SessionSubdir("s1", "inputs")
+	_ = os.WriteFile(filepath.Join(inputs, "turbo.safetensors"), []byte("x"), 0o644)
+	if err := os.MkdirAll(filepath.Join(inputs, "shards"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	command := func(extra string) []string {
+		body := `{"session_name":"s1","mode":"text","prompt":"x","width":512,"height":512,"frames":22,"steps":4,"layers":50,"reuse":1,` + extra + `}`
+		rec := do(app, http.MethodPost, "/api/command", body, jsonHeaders)
+		var resp struct {
+			Errors []string `json:"errors"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusOK {
+			t.Fatalf("command = %d %s", rec.Code, rec.Body.String())
+		}
+		return resp.Errors
+	}
+
+	if errs := command(`"loras":[]`); len(errs) != 0 {
+		t.Errorf("no LoRAs should be clean: %v", errs)
+	}
+	if errs := command(`"loras":[{"path":"turbo.safetensors"}]`); len(errs) != 0 {
+		t.Errorf("session .safetensors file should be clean: %v", errs)
+	}
+	if errs := command(`"loras":[{"path":"shards"}]`); len(errs) != 0 {
+		t.Errorf("session shard directory should be clean: %v", errs)
+	}
+	if errs := command(`"loras":[{"path":"` + filepath.Join(inputs, "turbo.safetensors") + `"}]`); len(errs) != 0 {
+		t.Errorf("absolute path should be clean: %v", errs)
+	}
+	if errs := command(`"loras":[{"path":"missing.safetensors"}]`); len(errs) != 1 ||
+		!strings.Contains(errs[0], "is not a file") {
+		t.Errorf("missing file errors = %v", errs)
+	}
+	if errs := command(`"loras":[{"path":"missing-dir"}]`); len(errs) != 1 ||
+		!strings.Contains(errs[0], "directory of safetensors shards") {
+		t.Errorf("missing directory errors = %v", errs)
+	}
+	if errs := command(`"loras":[{"path":""}]`); len(errs) != 1 ||
+		!strings.Contains(errs[0], "empty path") {
+		t.Errorf("empty path errors = %v", errs)
+	}
+	if errs := command(`"lup_loras":[{"path":"missing.safetensors"}]`); len(errs) != 1 ||
+		!strings.Contains(errs[0], "lup LoRA 1") {
+		t.Errorf("lup lora errors = %v", errs)
+	}
+}
+
 func TestMediaRangeAndTraversal(t *testing.T) {
 	app, cfg := newTestApp(t, false)
 	outputs, _ := cfg.SessionSubdir("s1", "outputs")
