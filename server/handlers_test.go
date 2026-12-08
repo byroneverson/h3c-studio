@@ -116,8 +116,26 @@ func TestRenderValidationAndCommand(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("command = %d %s", rec.Code, rec.Body.String())
 	}
-	if len(resp.Errors) != 0 || !strings.Contains(resp.Display, "--first-frame "+filepath.Join(inputs, "a.png")) || !strings.Contains(resp.Display, `'it'\''s a shot'`) {
+	if len(resp.Errors) != 0 || len(resp.Argv) != 3 || resp.Argv[1] != "--config" ||
+		!strings.Contains(resp.Display, "--config") {
 		t.Fatalf("command response = %+v", resp)
+	}
+	// The one-shot interface is a config file; the render's params live there.
+	configPath := resp.Argv[2]
+	if configPath != filepath.Join(inputs, "h3_active_config.json") {
+		t.Fatalf("config path = %q", configPath)
+	}
+	data, err := os.ReadFile(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed map[string]any
+	if err := json.Unmarshal(data, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if parsed["first-frame"] != filepath.Join(inputs, "a.png") || parsed["prompt"] != "it's a shot" ||
+		parsed["seed"] != float64(9) {
+		t.Fatalf("config = %v", parsed)
 	}
 }
 

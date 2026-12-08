@@ -483,9 +483,7 @@ func (a *App) interactiveLoad(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("session_name is required")
 	}
 	if err == nil {
-		if extra := checkExtraArgs(p.ExtraArgs); extra != nil {
-			err = extra
-		} else if !a.cfg.InspectModel(false).HasFL2VA {
+		if !a.cfg.InspectModel(false).HasFL2VA {
 			err = errors.New("the model directory has no FL2VA/ pipeline")
 		}
 	}

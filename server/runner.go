@@ -679,6 +679,12 @@ func (r *Runner) LoadInteractive(p RenderParams) error {
 	return nil
 }
 
+// ensureInteractive starts the resident REPL if it isn't running. The REPL
+// is session-global and carries config state between renders, so
+// BuildInteractiveCommands sets every REPL-addressable knob on every render
+// (and re-points !output); nothing here needs to restart on a parameter
+// change. The launch config (written from the first render's params) only
+// seeds knobs that have no REPL commands — the use-slower-* debug toggles.
 func (r *Runner) ensureInteractive(p RenderParams) error {
 	r.imu.Lock()
 	if r.inter != nil && r.inter.alive() {

@@ -3,9 +3,9 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -19,53 +19,144 @@ var (
 	}()
 	maxPixels = 768 * 1344
 
-	envKeyRE     = regexp.MustCompile(`^H3_[A-Z0-9_]{1,64}$`)
-	extraFlagRE  = regexp.MustCompile(`^--use-[a-z0-9-]+$`)
-	extraValues  = map[string][]string{"--ref-image-size": {"match", "max"}}
-	ownedFlagSet = map[string]bool{"--use-int8-row-fc2": true}
+	envKeyRE = regexp.MustCompile(`^H3_[A-Z0-9_]{1,64}$`)
 )
 
-// Ref is one ordered Ref2VA reference from the UI.
+// Ref is one ordered reference from the UI.
 type Ref struct {
 	ID          string   `json:"id,omitempty"`
 	Name        string   `json:"name"`
-	Kind        string   `json:"kind"`
+	Kind        string   `json:"kind"` // "image", "video", "audio"
 	Mode        string   `json:"mode,omitempty"`
 	PairedAudio string   `json:"pairedAudio,omitempty"`
 	Duration    *float64 `json:"duration,omitempty"`
 }
 
-// RenderParams is the render request the UI sends (and setting.json stores).
-type RenderParams struct {
-	Session          string            `json:"session_name"`
-	Label            string            `json:"label"`
-	Mode             string            `json:"mode"` // "ref" | "anchor" | "text"
-	Prompt           string            `json:"prompt"`
-	Width            int               `json:"width"`
-	Height           int               `json:"height"`
-	RenderWidth      int               `json:"render_width"`
-	RenderHeight     int               `json:"render_height"`
-	Frames           int               `json:"frames"`
-	Steps            int               `json:"steps"`
-	Layers           int               `json:"layers"`
-	Reuse            int               `json:"reuse"`
-	CoreReuse        int               `json:"core_reuse"`
-	Seed             int64             `json:"seed"`
-	TokenReduction   bool              `json:"token_reduction"`
-	Int8RowFC2       bool              `json:"int8_row_fc2"`
-	SSDStreaming     bool              `json:"ssd_streaming"`
-	RunMode          string            `json:"run_mode"`
-	Preview          *bool             `json:"preview"`
-	PreviewAllFrames bool              `json:"previewAllFrames"`
-	Refs             []Ref             `json:"refs"`
-	FirstFrame       string            `json:"first_frame"`
-	LastFrame        string            `json:"last_frame"`
-	Env              map[string]string `json:"env"`
-	ExtraArgs        []string          `json:"extra_args"`
+// Lora represents an individual dynamic LoRA weight directory and its application strength.
+type Lora struct {
+	Path     string  `json:"path"`
+	Strength float32 `json:"strength"`
 }
 
-// decodeParams decodes a raw request object into typed params, keeping the
-// raw object too so UI-only keys (prompt_doc, mode, …) survive into sidecars.
+// RenderParams is the render request the UI sends (and setting.json stores).
+type RenderParams struct {
+	Session                      string            `json:"session_name"`
+	Label                        string            `json:"label"`
+	Mode                         string            `json:"mode"` // "ref" | "anchor" | "text"
+	Prompt                       string            `json:"prompt"`
+	Width                        int               `json:"width"`
+	Height                       int               `json:"height"`
+	RenderWidth                  int               `json:"render_width"`
+	RenderHeight                 int               `json:"render_height"`
+	Frames                       int               `json:"frames"`
+	Steps                        int               `json:"steps"`
+	Layers                       int               `json:"layers"`
+	Reuse                        int               `json:"reuse"`
+	CoreReuse                    int               `json:"core_reuse"`
+	Seed                         int64             `json:"seed"`
+	TokenReduction               bool              `json:"token_reduction"`
+	SSDStreaming                 bool              `json:"ssd_streaming"`
+	UseInt8RowFC2                bool              `json:"use_int8_row_fc2"`
+	Sparse                       string            `json:"sparse"` // "off", "sol" or "veda"
+	SolTau                       float32           `json:"sol_tau"`
+	SolMinTokens                 int               `json:"sol_min_tokens"`
+	SolStartFraction             *float32          `json:"sol_start_fraction"` // nil: the engine default
+	VedaSparsity                 float32           `json:"veda_sparsity"`
+	VedaReferenceSparsity        float32           `json:"veda_reference_sparsity"`
+	TextEncSize                  string            `json:"text_enc_size"`
+	UseF16Dit                    bool              `json:"use_f16_dit"`
+	Loras                        []Lora            `json:"loras"`
+	LupLoras                     []Lora            `json:"lup_loras"`
+	LupEnabled                   bool              `json:"lup_enabled"`
+	LupScale                     float32           `json:"lup_scale"`
+	LupDenoise                   float32           `json:"lup_denoise"`
+	LupSteps                     int               `json:"lup_steps"`
+	LupShift                     int               `json:"lup_shift"`
+	LupStartOffset               float32           `json:"lup_start_offset"`
+	ReferenceImageSize           bool              `json:"reference_image_size"` // true for "max", false for "match"
+	UseReferenceRope             bool              `json:"use_reference_rope"`
+	UseSlowerBf16Mlp             bool              `json:"use_slower_bf16_mlp"`
+	UseSlowerBf16Qkv             bool              `json:"use_slower_bf16_qkv"`
+	UseSlowerBf16AttentionOutput bool              `json:"use_slower_bf16_attention_output"`
+	UseSlowerRowMajorAttention   bool              `json:"use_slower_row_major_attention_output"`
+	UseSlowerUnfusedInt8Inputs   bool              `json:"use_slower_unfused_int8_inputs"`
+	UseSlowerUnfusedQkvRope      bool              `json:"use_slower_unfused_qkv_rope"`
+	UseSlowerScalarQkvRms        bool              `json:"use_slower_scalar_qkv_rms"`
+	UseSlowerUncachedInt8Scales  bool              `json:"use_slower_uncached_int8_scales"`
+	UseSlowerDynamicFc1K         bool              `json:"use_slower_dynamic_fc1_k"`
+	UseSlowerGroupedQuantizer    bool              `json:"use_slower_grouped_quantizer"`
+	RunMode                      string            `json:"run_mode"`
+	Preview                      *bool             `json:"preview"`
+	PreviewAllFrames             bool              `json:"previewAllFrames"`
+	Refs                         []Ref             `json:"refs"`
+	FirstFrame                   string            `json:"first_frame"`
+	LastFrame                    string            `json:"last_frame"`
+	Env                          map[string]string `json:"env"`
+}
+
+// H3Config matches the C/Objective-C JSON configuration structure exactly.
+type H3Config struct {
+	ModelDir                         string        `json:"model-dir,omitempty"`
+	Prompt                           string        `json:"prompt,omitempty"`
+	Output                           string        `json:"output,omitempty"`
+	Width                            int           `json:"width,omitempty"`
+	Height                           int           `json:"height,omitempty"`
+	RenderWidth                      int           `json:"render-width,omitempty"`
+	RenderHeight                     int           `json:"render-height,omitempty"`
+	Frames                           int           `json:"frames,omitempty"`
+	Steps                            int           `json:"steps,omitempty"`
+	Reuse                            int           `json:"reuse,omitempty"`
+	Layers                           int           `json:"layers,omitempty"`
+	CoreReuse                        int           `json:"core-reuse,omitempty"`
+	Seed                             int64         `json:"seed,omitempty"`
+	FirstFrame                       string        `json:"first-frame,omitempty"`
+	LastFrame                        string        `json:"last-frame,omitempty"`
+	ReferenceImageSize               string        `json:"ref-image-size,omitempty"`
+	References                       []H3RefConfig `json:"references,omitempty"`
+	Show                             bool          `json:"show,omitempty"`
+	PreviewFrames                    int           `json:"preview-frames,omitempty"`
+	PreviewMode                      string        `json:"preview-mode,omitempty"`
+	TokenReduction                   bool          `json:"token-reduction,omitempty"`
+	SSDStreaming                     bool          `json:"ssd-streaming,omitempty"`
+	UseInt8RowFC2                    bool          `json:"use-int8-row-fc2,omitempty"`
+	Sparse                           string        `json:"sparse,omitempty"`
+	SolTau                           float32       `json:"sol-tau"`
+	SolMinTokens                     int           `json:"sol-min-tokens"`
+	SolStartFraction                 float32       `json:"sol-start-fraction"`
+	VedaSparsity                     float32       `json:"veda-sparsity,omitempty"`
+	VedaReferenceSparsity            float32       `json:"veda-reference-sparsity,omitempty"`
+	TextEncSize                      string        `json:"text-enc-size,omitempty"`
+	UseF16Dit                        bool          `json:"use-f16-dit,omitempty"`
+	Loras                            []Lora        `json:"loras,omitempty"`
+	LupLoras                         []Lora        `json:"lup-loras,omitempty"`
+	LupEnabled                       bool          `json:"lup-enabled,omitempty"`
+	LupScale                         float32       `json:"lup-scale,omitempty"`
+	LupDenoise                       float32       `json:"lup-denoise,omitempty"`
+	LupSteps                         int           `json:"lup-steps,omitempty"`
+	LupShift                         int           `json:"lup-shift,omitempty"`
+	LupStartOffset                   float32       `json:"lup-start-offset,omitempty"`
+	UseReferenceRope                 bool          `json:"use-reference-rope,omitempty"`
+	UseSlowerBf16Mlp                 bool          `json:"use-slower-bf16-mlp,omitempty"`
+	UseSlowerBf16Qkv                 bool          `json:"use-slower-bf16-qkv,omitempty"`
+	UseSlowerBf16AttentionOutput     bool          `json:"use-slower-bf16-attention-output,omitempty"`
+	UseSlowerRowMajorAttentionOutput bool          `json:"use-slower-row-major-attention-output,omitempty"`
+	UseSlowerUnfusedInt8Inputs       bool          `json:"use-slower-unfused-int8-inputs,omitempty"`
+	UseSlowerUnfusedQkvRope          bool          `json:"use-slower-unfused-qkv-rope,omitempty"`
+	UseSlowerScalarQkvRms            bool          `json:"use-slower-scalar-qkv-rms,omitempty"`
+	UseSlowerUncachedInt8Scales      bool          `json:"use-slower-uncached-int8-scales,omitempty"`
+	UseSlowerDynamicFc1K             bool          `json:"use-slower-dynamic-fc1-k,omitempty"`
+	UseSlowerGroupedQuantizer        bool          `json:"use-slower-grouped-quantizer,omitempty"`
+	Profile                          bool          `json:"profile,omitempty"`
+}
+
+type H3RefConfig struct {
+	Type      string `json:"type"`
+	Path      string `json:"path"`
+	AudioPath string `json:"audio-path,omitempty"`
+	Audio     *bool  `json:"audio,omitempty"`
+}
+
+// decodeParams decodes a raw request object into typed params.
 func decodeParams(raw map[string]any) (RenderParams, error) {
 	var p RenderParams
 	data, err := json.Marshal(raw)
@@ -90,6 +181,49 @@ func (p *RenderParams) normalize() {
 	if p.Layers == 0 {
 		p.Layers = 50
 	}
+	p.Sparse = strings.ToLower(strings.TrimSpace(p.Sparse))
+	switch p.Sparse {
+	case "", "off":
+		p.Sparse = "off"
+	case "sol":
+	case "veda":
+	}
+	if p.SolTau <= 0 {
+		p.SolTau = 1.3
+	}
+	if p.SolMinTokens <= 0 {
+		p.SolMinTokens = 12288
+	}
+	if p.SolStartFraction == nil {
+		start := float32(0.2)
+		p.SolStartFraction = &start
+	}
+	if p.Sparse == "veda" && p.VedaSparsity <= 0 {
+		p.VedaSparsity = 0.9
+	}
+	p.TextEncSize = strings.ToLower(strings.TrimSpace(p.TextEncSize))
+	if p.TextEncSize == "" {
+		p.TextEncSize = "32b"
+	}
+	/* Zero lup values mean "unset" (the config JSON's omitempty drops them
+	 * and the engine applies its own defaults). Snap them to the documented
+	 * engine defaults here so the one-shot config, the REPL commands, and
+	 * the estimate cache all agree on one value per knob. */
+	if p.LupScale <= 0 {
+		p.LupScale = 1.0
+	}
+	if p.LupDenoise <= 0 {
+		p.LupDenoise = 0.75
+	}
+	if p.LupSteps < 2 {
+		p.LupSteps = 3
+	}
+	if p.LupShift < 1 {
+		p.LupShift = 6
+	}
+	if p.LupStartOffset <= 0 {
+		p.LupStartOffset = 0.5
+	}
 	if p.RunMode != "interactive" {
 		p.RunMode = "oneshot"
 	}
@@ -102,7 +236,6 @@ func (p *RenderParams) normalize() {
 	default:
 		p.Mode = "text"
 	}
-	// Each mode only sends its own conditioning, whatever else the form holds.
 	if p.Mode != "ref" {
 		p.Refs = nil
 	}
@@ -131,10 +264,10 @@ func snapFrames(requested int) int {
 type ModelCaps struct {
 	HasFL2VA  bool
 	HasRef2VA bool
+	HasVeda   bool
 }
 
-// Validate returns human-readable problems with a render request. exists
-// reports whether a bare input name is present in the session's inputs.
+// Validate returns human-readable problems with a render request.
 func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []string {
 	errs := []string{}
 	add := func(format string, args ...any) { errs = append(errs, fmt.Sprintf(format, args...)) }
@@ -167,8 +300,59 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	if p.CoreReuse < 0 || p.CoreReuse > 16 {
 		add("Core reuse must be between 0 and 16.")
 	}
+	switch p.TextEncSize {
+	case "32b", "8b", "4b":
+	default:
+		add("Text encoder size must be 32b, 8b or 4b.")
+	}
+	if p.LupEnabled {
+		if p.LupScale < 1 || p.LupScale > 4 {
+			add("Latent upscaler scale must be in [1, 4].")
+		}
+		if p.LupDenoise <= 0 || p.LupDenoise > 1 {
+			add("Latent upscaler denoise must be in (0, 1].")
+		}
+		if p.LupSteps < 2 || p.LupSteps > 1000 {
+			add("Latent upscaler steps must be in [2, 1000].")
+		}
+		if p.LupShift < 1 || p.LupShift > 64 {
+			add("Latent upscaler shift must be in [1, 64].")
+		}
+		if p.LupStartOffset < 0 || p.LupStartOffset >= 1 {
+			add("Latent upscaler start offset must be in [0, 1).")
+		}
+	}
 	if !caps.HasFL2VA {
 		add("The model directory has no FL2VA/ pipeline, which every render needs.")
+	}
+	switch p.Sparse {
+	case "sol":
+		if p.SolTau <= 0 {
+			add("Sol's routing threshold must be positive.")
+		}
+		if p.SolStartFraction != nil &&
+			(*p.SolStartFraction < 0 || *p.SolStartFraction >= 1) {
+			add("Sol's dense-start fraction must be in [0, 1).")
+		}
+		if p.TokenReduction {
+			add("Sol-Attn sparse attention cannot be combined with token reduction.")
+		}
+	case "veda":
+		if p.TokenReduction {
+			add("Veda sparse attention cannot be combined with token reduction.")
+		}
+		if p.VedaSparsity <= 0 || p.VedaSparsity > 0.99 {
+			add("Veda sparsity must be in (0, 0.99].")
+		}
+		if p.VedaReferenceSparsity < 0 || p.VedaReferenceSparsity > 0.99 {
+			add("Veda reference sparsity must be in [0, 0.99].")
+		}
+		if !caps.HasVeda {
+			add("Veda sparse attention needs the predictor bundle under the model directory's veda/ folder, which it doesn't have.")
+		}
+	case "off":
+	default:
+		add("Sparse attention must be off, sol or veda.")
 	}
 
 	checkInput := func(label, name string) {
@@ -183,16 +367,13 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	}
 
 	images, videos, audio := 0, 0, 0
-	videoDuration, audioDuration := 0.0, 0.0
+	audioDuration := 0.0
 	for _, ref := range p.Refs {
 		switch ref.Kind {
 		case "image":
 			images++
 		case "video":
 			videos++
-			if ref.Duration != nil {
-				videoDuration += *ref.Duration
-			}
 			if ref.Mode == "replace" {
 				if ref.PairedAudio == "" {
 					add("Replacement audio is required for videos in replace mode.")
@@ -241,14 +422,12 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	if audio > 3 {
 		add("At most 3 audio references.")
 	}
-	if videoDuration > 15 {
-		add("Combined video reference duration is %.1fs; the limit is 15s.", videoDuration)
-	}
+	/* The engine hard-caps total reference audio at 15s ("ordered reference
+	 * audio exceeds 15 seconds in total"); surface it here rather than
+	 * letting the render fail late. There is no engine video-duration cap,
+	 * so video refs carry no combined limit. */
 	if audioDuration > 15 {
 		add("Combined audio reference duration is %.1fs; the limit is 15s.", audioDuration)
-	}
-	if p.RunMode == "interactive" && (videos > 0 || audio > 0) {
-		add("Interactive h3.c supports image references only; use One-shot for video or audio references.")
 	}
 	for key, value := range p.Env {
 		if !envKeyRE.MatchString(key) {
@@ -257,99 +436,164 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 			add("Environment variable %s has an invalid value.", key)
 		}
 	}
-	if err := checkExtraArgs(p.ExtraArgs); err != nil {
-		add("%s", err.Error())
-	}
 	return errs
 }
 
-// checkExtraArgs allows only h3 flags that can't redirect files or override
-// settings the form owns: boolean --use-* switches and --ref-image-size.
-func checkExtraArgs(args []string) error {
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if allowed, ok := extraValues[arg]; ok {
-			if i+1 >= len(args) || !contains(allowed, args[i+1]) {
-				return fmt.Errorf("extra argument %s needs one of: %s", arg, strings.Join(allowed, ", "))
-			}
-			i++
-			continue
-		}
-		if !extraFlagRE.MatchString(arg) || ownedFlagSet[arg] {
-			return fmt.Errorf("extra argument %q is not allowed; only --use-* switches and --ref-image-size are accepted", arg)
-		}
+// resolveLoraPath makes a LoRA path absolute against the session inputs
+// directory (relative paths are session-relative, like references).
+func resolveLoraPath(inputs, path string) string {
+	if filepath.IsAbs(path) {
+		return path
 	}
-	return nil
+	return filepath.Join(inputs, path)
 }
 
-func contains(list []string, value string) bool {
-	for _, item := range list {
-		if item == value {
-			return true
-		}
+// writeConfigJson serializes the RenderParams into our h3 JSON config format.
+func writeConfigJson(p RenderParams, model, inputs, output string) string {
+	cfg := H3Config{
+		ModelDir:       model,
+		Prompt:         p.Prompt,
+		Output:         output,
+		Width:          p.Width,
+		Height:         p.Height,
+		RenderWidth:    p.RenderWidth,
+		RenderHeight:   p.RenderHeight,
+		Frames:         p.Frames,
+		Steps:          p.Steps,
+		Reuse:          p.Reuse,
+		Layers:         p.Layers,
+		CoreReuse:      p.CoreReuse,
+		Seed:           p.Seed,
+		TokenReduction: p.TokenReduction,
+		SSDStreaming:   p.SSDStreaming,
+		// The engine treats SSD streaming + int8 row FC2 as mutually
+		// exclusive (the REPL refuses the combination); mirror that here.
+		UseInt8RowFC2:                    p.UseInt8RowFC2 && !p.SSDStreaming,
+		Sparse:                           p.Sparse,
+		SolTau:                           p.SolTau,
+		SolMinTokens:                     p.SolMinTokens,
+		VedaSparsity:                     p.VedaSparsity,
+		VedaReferenceSparsity:            p.VedaReferenceSparsity,
+		TextEncSize:                      p.TextEncSize,
+		UseF16Dit:                        p.UseF16Dit,
+		LupEnabled:                       p.LupEnabled,
+		LupScale:                         p.LupScale,
+		LupDenoise:                       p.LupDenoise,
+		LupSteps:                         p.LupSteps,
+		LupShift:                         p.LupShift,
+		LupStartOffset:                   p.LupStartOffset,
+		UseReferenceRope:                 p.UseReferenceRope,
+		UseSlowerBf16Mlp:                 p.UseSlowerBf16Mlp,
+		UseSlowerBf16Qkv:                 p.UseSlowerBf16Qkv,
+		UseSlowerBf16AttentionOutput:     p.UseSlowerBf16AttentionOutput,
+		UseSlowerRowMajorAttentionOutput: p.UseSlowerRowMajorAttention,
+		UseSlowerUnfusedInt8Inputs:       p.UseSlowerUnfusedInt8Inputs,
+		UseSlowerUnfusedQkvRope:          p.UseSlowerUnfusedQkvRope,
+		UseSlowerScalarQkvRms:            p.UseSlowerScalarQkvRms,
+		UseSlowerUncachedInt8Scales:      p.UseSlowerUncachedInt8Scales,
+		UseSlowerDynamicFc1K:             p.UseSlowerDynamicFc1K,
+		UseSlowerGroupedQuantizer:        p.UseSlowerGroupedQuantizer,
+		Profile:                          true,
 	}
-	return false
-}
+	if p.SolStartFraction != nil {
+		cfg.SolStartFraction = *p.SolStartFraction
+	}
 
-// BuildOneShotArgs returns the h3 argv (without the binary) for a one-shot
-// render. inputs is the session's inputs directory.
-func BuildOneShotArgs(p RenderParams, model, inputs, output string) []string {
-	args := []string{"--profile", "-d", model, "-p", p.Prompt}
+	// Map the LoRA sets (relative paths are session-input relative).
+	for _, lora := range p.Loras {
+		cfg.Loras = append(cfg.Loras, Lora{
+			Path:     resolveLoraPath(inputs, lora.Path),
+			Strength: lora.Strength,
+		})
+	}
+	for _, lora := range p.LupLoras {
+		cfg.LupLoras = append(cfg.LupLoras, Lora{
+			Path:     resolveLoraPath(inputs, lora.Path),
+			Strength: lora.Strength,
+		})
+	}
+
+	if p.ReferenceImageSize {
+		cfg.ReferenceImageSize = "max"
+	} else {
+		cfg.ReferenceImageSize = "match"
+	}
+
 	if p.PreviewOn() {
-		args = append(args, "--show", "--preview-mode", "estimate")
+		cfg.Show = true
+		cfg.PreviewMode = "estimate"
 		if p.PreviewAllFrames {
-			// h3.c clamps to whatever the middle chunk can supply, so a large
-			// sentinel requests "as many as possible".
-			args = append(args, "--preview-frames", "999")
+			cfg.PreviewFrames = 999
 		}
 	}
-	for _, ref := range p.Refs {
-		path := filepath.Join(inputs, ref.Name)
-		switch {
-		case ref.Kind == "image":
-			args = append(args, "--ref-image", path)
-		case ref.Kind == "audio":
-			args = append(args, "--ref-audio", path)
-		case ref.Mode == "silent":
-			args = append(args, "--ref-silent-video", path)
-		case ref.Mode == "replace" && ref.PairedAudio != "":
-			args = append(args, "--ref-video-audio", path, filepath.Join(inputs, ref.PairedAudio))
-		default:
-			args = append(args, "--ref-video", path)
-		}
-	}
+
 	if p.FirstFrame != "" {
-		args = append(args, "--first-frame", filepath.Join(inputs, p.FirstFrame))
+		cfg.FirstFrame = filepath.Join(inputs, p.FirstFrame)
 	}
 	if p.LastFrame != "" {
-		args = append(args, "--last-frame", filepath.Join(inputs, p.LastFrame))
+		cfg.LastFrame = filepath.Join(inputs, p.LastFrame)
 	}
-	args = append(args, "--width", strconv.Itoa(p.Width), "--height", strconv.Itoa(p.Height))
-	if p.RenderWidth != 0 && p.RenderHeight != 0 {
-		args = append(args, "--render-width", strconv.Itoa(p.RenderWidth), "--render-height", strconv.Itoa(p.RenderHeight))
+
+	for _, ref := range p.Refs {
+		path := filepath.Join(inputs, ref.Name)
+		refCfg := H3RefConfig{Path: path}
+
+		switch {
+		case ref.Kind == "image":
+			refCfg.Type = "image"
+		case ref.Kind == "audio":
+			refCfg.Type = "audio"
+		case ref.Mode == "silent":
+			refCfg.Type = "video"
+			falseVal := false
+			refCfg.Audio = &falseVal
+		case ref.Mode == "replace" && ref.PairedAudio != "":
+			refCfg.Type = "video-audio"
+			refCfg.AudioPath = filepath.Join(inputs, ref.PairedAudio)
+		default:
+			refCfg.Type = "video"
+		}
+		cfg.References = append(cfg.References, refCfg)
 	}
-	args = append(args, "--frames", strconv.Itoa(p.Frames), "--steps", strconv.Itoa(p.Steps), "--layers", strconv.Itoa(p.Layers))
-	if p.CoreReuse != 0 {
-		args = append(args, "--core-reuse", strconv.Itoa(p.CoreReuse))
-	} else {
-		args = append(args, "--reuse", strconv.Itoa(p.Reuse))
+
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return ""
 	}
-	if p.TokenReduction {
-		args = append(args, "--token-reduction")
+
+	configPath := filepath.Join(inputs, "h3_active_config.json")
+	if err := os.WriteFile(configPath, data, 0644); err != nil {
+		return ""
 	}
-	if p.SSDStreaming {
-		args = append(args, "--ssd-streaming")
-	} else if p.Int8RowFC2 {
-		args = append(args, "--use-int8-row-fc2")
-	}
-	args = append(args, p.ExtraArgs...)
-	return append(args, "--seed", strconv.FormatInt(p.Seed, 10), "-o", output)
+
+	return configPath
 }
 
-// BuildInteractiveLaunchArgs is the argv that starts a resident h3 REPL.
+// BuildOneShotArgs returns ["--config", configPath] for a one-shot render.
+func BuildOneShotArgs(p RenderParams, model, inputs, output string) []string {
+	configPath := writeConfigJson(p, model, inputs, output)
+	return []string{"--config", configPath}
+}
+
+// BuildInteractiveLaunchArgs returns ["--config", configPath] to start a resident REPL session.
 func BuildInteractiveLaunchArgs(p RenderParams, model string) []string {
-	args := []string{"--profile", "-d", model, "--width", strconv.Itoa(p.Width), "--height", strconv.Itoa(p.Height)}
-	return append(args, p.ExtraArgs...)
+	// For interactive sessions, pass current render params into config
+	configPath := writeConfigJson(p, model, ".", "outputs/h3.mp4")
+	return []string{"--config", configPath}
+}
+
+// envFor returns the allowlisted environment entries for a render.
+func envFor(p RenderParams) []string {
+	env := []string{}
+	for key, value := range p.Env {
+		if envKeyRE.MatchString(key) && value != "" {
+			env = append(env, key+"="+value)
+		}
+	}
+	if p.PreviewOn() {
+		env = append(env, "KITTY_WINDOW_ID=1")
+	}
+	return env
 }
 
 // BuildInteractiveCommands returns the REPL commands that configure one
@@ -378,16 +622,78 @@ func BuildInteractiveCommands(p RenderParams, inputs, outputs string) []string {
 	} else {
 		commands = append(commands, "!render-size native")
 	}
+	/* The engine rejects !ssd-streaming on while int8 row FC2 is on, so a
+	 * previous render's int8 state must be cleared before enabling SSD
+	 * streaming (the toggle below then re-asserts the intended value). */
+	if p.SSDStreaming {
+		commands = append(commands, "!use-int8-row-fc2 off")
+	}
 	commands = append(commands,
 		"!token-reduction "+onOff(p.TokenReduction),
 		"!ssd-streaming "+onOff(p.SSDStreaming),
-		"!int8-row-fc2 "+onOff(p.Int8RowFC2 && !p.SSDStreaming),
-		"!refs clear",
-		"!first clear",
-		"!last clear",
+		"!use-int8-row-fc2 "+onOff(p.UseInt8RowFC2 && !p.SSDStreaming),
+		"!sparse "+p.Sparse,
+	)
+	if p.Sparse == "veda" {
+		commands = append(commands,
+			"!veda-sparsity "+fmt.Sprintf("%g", p.VedaSparsity))
+	} else if p.Sparse == "sol" && p.SolStartFraction != nil {
+		commands = append(commands,
+			"!sol-tau "+fmt.Sprintf("%g", p.SolTau),
+			fmt.Sprintf("!sol-min-tokens %d", p.SolMinTokens),
+			"!sol-start-fraction "+fmt.Sprintf("%g", *p.SolStartFraction))
+	}
+	/* A resident REPL carries config state between renders, so every knob
+	 * that has a REPL command is set explicitly on every render — never
+	 * rely on the launch config or a previous render's values. (The
+	 * use-slower-* debug toggles have no REPL commands; they stay
+	 * launch-config-only by design.) */
+	commands = append(commands,
+		"!text-enc "+p.TextEncSize,
+		"!f16-dit "+onOff(p.UseF16Dit),
+		"!reference-rope "+onOff(p.UseReferenceRope),
+	)
+	/* Reset both LoRA sets before re-adding, so a render without LoRAs
+	 * never inherits the previous render's set. */
+	commands = append(commands, "!lora free")
+	for _, lora := range p.Loras {
+		commands = append(commands, fmt.Sprintf("!lora-add %s %g",
+			resolveLoraPath(inputs, lora.Path), lora.Strength))
+	}
+	commands = append(commands, "!lup-lora free")
+	for _, lora := range p.LupLoras {
+		commands = append(commands, fmt.Sprintf("!lup-lora-add %s %g",
+			resolveLoraPath(inputs, lora.Path), lora.Strength))
+	}
+	commands = append(commands, "!lup "+onOff(p.LupEnabled))
+	if p.LupEnabled {
+		commands = append(commands,
+			"!lup-scale "+fmt.Sprintf("%g", p.LupScale),
+			"!lup-denoise "+fmt.Sprintf("%g", p.LupDenoise),
+			fmt.Sprintf("!lup-steps %d", p.LupSteps),
+			fmt.Sprintf("!lup-shift %d", p.LupShift),
+			"!lup-start-offset "+fmt.Sprintf("%g", p.LupStartOffset))
+	}
+	commands = append(commands,
+		"!refs free",
+		"!first free",
+		"!last free",
 	)
 	for _, ref := range p.Refs {
-		commands = append(commands, "!ref-image "+filepath.Join(inputs, ref.Name))
+		path := filepath.Join(inputs, ref.Name)
+		switch {
+		case ref.Kind == "image":
+			commands = append(commands, "!ref-image "+path)
+		case ref.Kind == "audio":
+			commands = append(commands, "!ref-audio "+path)
+		case ref.Mode == "silent":
+			commands = append(commands, "!ref-video "+path+" silent")
+		case ref.Mode == "replace" && ref.PairedAudio != "":
+			commands = append(commands, "!ref-video-audio "+path+
+				" "+filepath.Join(inputs, ref.PairedAudio))
+		default:
+			commands = append(commands, "!ref-video "+path)
+		}
 	}
 	if p.FirstFrame != "" {
 		commands = append(commands, "!first "+filepath.Join(inputs, p.FirstFrame))
@@ -396,21 +702,6 @@ func BuildInteractiveCommands(p RenderParams, inputs, outputs string) []string {
 		commands = append(commands, "!last "+filepath.Join(inputs, p.LastFrame))
 	}
 	return append(commands, flattenLine(p.Prompt))
-}
-
-// envFor returns the allowlisted environment entries for a render.
-func envFor(p RenderParams) []string {
-	env := []string{}
-	for key, value := range p.Env {
-		if envKeyRE.MatchString(key) && value != "" {
-			env = append(env, key+"="+value)
-		}
-	}
-	if p.PreviewOn() {
-		// h3.c only emits --show frames for a terminal it recognizes; claim Kitty.
-		env = append(env, "KITTY_WINDOW_ID=1")
-	}
-	return env
 }
 
 // flattenLine joins a multi-line prompt into one REPL line: h3 reads stdin a

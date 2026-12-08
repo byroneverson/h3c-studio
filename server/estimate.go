@@ -59,11 +59,40 @@ func renderWork(p RenderParams) float64 {
 }
 
 func sameWorkload(a, b RenderParams) bool {
-	return a.Width == b.Width && a.Height == b.Height && a.RenderWidth == b.RenderWidth &&
-		a.RenderHeight == b.RenderHeight && a.Frames == b.Frames && a.Steps == b.Steps &&
-		a.Layers == b.Layers && a.Reuse == b.Reuse && a.CoreReuse == b.CoreReuse &&
-		a.TokenReduction == b.TokenReduction && a.SSDStreaming == b.SSDStreaming &&
-		a.Int8RowFC2 == b.Int8RowFC2 && a.Mode == b.Mode && a.PreviewOn() == b.PreviewOn()
+	return a.Width == b.Width &&
+		a.Height == b.Height &&
+		a.RenderWidth == b.RenderWidth &&
+		a.RenderHeight == b.RenderHeight &&
+		a.Frames == b.Frames &&
+		a.Steps == b.Steps &&
+		a.Layers == b.Layers &&
+		a.Reuse == b.Reuse &&
+		a.CoreReuse == b.CoreReuse &&
+		a.TokenReduction == b.TokenReduction &&
+		a.SSDStreaming == b.SSDStreaming &&
+		a.UseInt8RowFC2 == b.UseInt8RowFC2 &&
+		a.TextEncSize == b.TextEncSize &&
+		a.UseF16Dit == b.UseF16Dit &&
+		a.LupEnabled == b.LupEnabled &&
+		a.LupScale == b.LupScale &&
+		a.LupDenoise == b.LupDenoise &&
+		a.LupSteps == b.LupSteps &&
+		a.LupShift == b.LupShift &&
+		a.LupStartOffset == b.LupStartOffset &&
+		a.ReferenceImageSize == b.ReferenceImageSize &&
+		a.UseReferenceRope == b.UseReferenceRope &&
+		a.UseSlowerBf16Mlp == b.UseSlowerBf16Mlp &&
+		a.UseSlowerBf16Qkv == b.UseSlowerBf16Qkv &&
+		a.UseSlowerBf16AttentionOutput == b.UseSlowerBf16AttentionOutput &&
+		a.UseSlowerRowMajorAttention == b.UseSlowerRowMajorAttention &&
+		a.UseSlowerUnfusedInt8Inputs == b.UseSlowerUnfusedInt8Inputs &&
+		a.UseSlowerUnfusedQkvRope == b.UseSlowerUnfusedQkvRope &&
+		a.UseSlowerScalarQkvRms == b.UseSlowerScalarQkvRms &&
+		a.UseSlowerUncachedInt8Scales == b.UseSlowerUncachedInt8Scales &&
+		a.UseSlowerDynamicFc1K == b.UseSlowerDynamicFc1K &&
+		a.UseSlowerGroupedQuantizer == b.UseSlowerGroupedQuantizer &&
+		a.Mode == b.Mode &&
+		a.PreviewOn() == b.PreviewOn()
 }
 
 func median(values []float64) float64 {

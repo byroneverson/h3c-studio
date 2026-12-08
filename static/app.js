@@ -134,14 +134,40 @@ function params() {
     reuse: +$("reuse").value,
     seed: +$("seed").value,
     token_reduction: $("tokenReduction").checked,
-    int8_row_fc2: $("int8RowFc2").checked,
+    sparse: $("sparse").value,
+    sol_tau: +$("sol_tau").value,
+    sol_min_tokens: +$("sol_min_tokens").value,
+    sol_start_fraction: +$("sol_start_fraction").value,
+    veda_sparsity: +$("veda_sparsity").value,
+    veda_reference_sparsity: +$("veda_reference_sparsity").value,
+    use_int8_row_fc2: $("use_int8_row_fc2").checked,
     ssd_streaming: $("ssdStreaming").checked,
     run_mode: state.runMode,
     preview: $("previewToggle").checked,
     previewAllFrames: $("previewModeAll").checked,
     refs: state.mode === "ref" ? state.refs.map((ref) => ({ ...ref })) : [],
     env: {},
-    extra_args: splitArgs($("extraArgs").value),
+    text_enc_size: $("text_enc_size").value,
+    use_f16_dit: $("use_f16_dit").checked,
+    loras: state.loras,
+    lup_enabled: $("lup_enabled").checked,
+    lup_scale: +$("lup_scale").value,
+    lup_denoise: +$("lup_denoise").value,
+    lup_steps: +$("lup_steps").value,
+    lup_shift: +$("lup_shift").value,
+    lup_start_offset: +$("lup_start_offset").value,
+    reference_image_size: $("reference_image_size").checked,
+    use_reference_rope: $("use_reference_rope").checked,
+    use_slower_bf16_mlp: $("use_slower_bf16_mlp").checked,
+    use_slower_bf16_qkv: $("use_slower_bf16_qkv").checked,
+    use_slower_bf16_attention_output: $("use_slower_bf16_attention_output").checked,
+    use_slower_row_major_attention_output: $("use_slower_row_major_attention_output").checked,
+    use_slower_unfused_int8_inputs: $("use_slower_unfused_int8_inputs").checked,
+    use_slower_unfused_qkv_rope: $("use_slower_unfused_qkv_rope").checked,
+    use_slower_scalar_qkv_rms: $("use_slower_scalar_qkv_rms").checked,
+    use_slower_uncached_int8_scales: $("use_slower_uncached_int8_scales").checked,
+    use_slower_dynamic_fc1_k: $("use_slower_dynamic_fc1_k").checked,
+    use_slower_grouped_quantizer: $("use_slower_grouped_quantizer").checked,
   };
   try {
     p.prompt = resolvePrompt(state.promptDoc, p.refs);
@@ -169,7 +195,6 @@ function snapshot() {
       refs: state.refs, first: state.first, last: state.last,
       aspect: state.canvas.aspect, customRatio: state.canvas.customRatio,
       megapixels: +$("megapixels").value, internal: +$("internal").value,
-      extraArgs: $("extraArgs").value,
     },
   };
 }
@@ -194,14 +219,41 @@ function restore(p) {
   const frameIndex = state.legalFrames.indexOf(p.frames);
   $("frames").value = frameIndex >= 0 ? frameIndex : Math.max(0, state.legalFrames.findIndex((f) => f >= (p.frames || 22)));
   $("tokenReduction").checked = !!p.token_reduction;
-  $("int8RowFc2").checked = !!p.int8_row_fc2;
+  $("sparse").value = p.sparse === "sol" || p.sparse === "veda" ? p.sparse : "off";
+  $("sol_tau").value = p.sol_tau > 0 ? p.sol_tau : 1.3;
+  $("sol_min_tokens").value = p.sol_min_tokens > 0 ? p.sol_min_tokens : 12288;
+  $("sol_start_fraction").value = p.sol_start_fraction != null ? p.sol_start_fraction : 0.2;
+  $("veda_sparsity").value = p.veda_sparsity > 0 ? p.veda_sparsity : 0.9;
+  $("veda_reference_sparsity").value = p.veda_reference_sparsity || 0;
+  syncSparseVisibility();
+  $("use_int8_row_fc2").checked = !!p.use_int8_row_fc2;
   $("ssdStreaming").checked = !!p.ssd_streaming;
   $("previewToggle").checked = p.preview !== false;
   $(p.previewAllFrames ? "previewModeAll" : "previewModeSingle").checked = true;
   $("zeroCopy").checked = p.env ? p.env.H3_ZERO_COPY_WEIGHTS === "0" : true;
   $("prefetchDepth").value = p.env?.H3_QWEN_PREFETCH_DEPTH || "";
   $("prefetchWorkers").value = p.env?.H3_QWEN_PREFETCH || "";
-  $("extraArgs").value = ui.extraArgs ?? (p.extra_args || []).join(" ");
+  $("text_enc_size").value = p.text_enc_size ?? "32b";
+  state.loras = Array.isArray(p.loras) && p.loras.length ? p.loras : [];
+  $("use_f16_dit").checked = !!p.use_f16_dit;
+  $("lup_enabled").checked = !!p.lup_enabled;
+  $("lup_scale").value = p.lup_scale || 2.0;
+  $("lup_denoise").value = p.lup_denoise || 0.75;
+  $("lup_steps").value = p.lup_steps || 3;
+  $("lup_shift").value = p.lup_shift ?? 6.0;
+  $("lup_start_offset").value = p.lup_start_offset ?? 0.5;
+  $("reference_image_size").checked = !!p.reference_image_size;
+  $("use_reference_rope").checked = !!p.use_reference_rope;
+  $("use_slower_bf16_mlp").checked = !!p.use_slower_bf16_mlp;
+  $("use_slower_bf16_qkv").checked = !!p.use_slower_bf16_qkv;
+  $("use_slower_bf16_attention_output").checked = !!p.use_slower_bf16_attention_output;
+  $("use_slower_row_major_attention_output").checked = !!p.use_slower_row_major_attention_output;
+  $("use_slower_unfused_int8_inputs").checked = !!p.use_slower_unfused_int8_inputs;
+  $("use_slower_unfused_qkv_rope").checked = !!p.use_slower_unfused_qkv_rope;
+  $("use_slower_scalar_qkv_rms").checked = !!p.use_slower_scalar_qkv_rms;
+  $("use_slower_uncached_int8_scales").checked = !!p.use_slower_uncached_int8_scales;
+  $("use_slower_dynamic_fc1_k").checked = !!p.use_slower_dynamic_fc1_k;
+  $("use_slower_grouped_quantizer").checked = !!p.use_slower_grouped_quantizer;
   const refs = Array.isArray(ui.refs) ? ui.refs : Array.isArray(p.refs) ? p.refs : [];
   state.refs = refs.map((ref, i) => ({
     id: ref.id || `${Date.now()}-${i}`, name: ref.name, kind: ref.kind,
@@ -217,6 +269,7 @@ function restore(p) {
   renderRefs();
   renderAnchors();
   renderPromptEditor();
+  renderLoras();
   syncPreviewModeEnabled();
   state.restoring = false;
   sync();
@@ -235,6 +288,49 @@ function localErrors(p) {
   }
   return e;
 }
+
+// Render rows from state into the UI
+function renderLoras() {
+    const container = document.getElementById("lora-container");
+    container.innerHTML = "";
+    const loras = state.loras || [];
+    loras.forEach((lora, index) => {
+        const template = document.getElementById("lora-row-template");
+        const clone = template.content.cloneNode(true);
+        const pathInput = clone.querySelector(".lora-path");
+        const strengthInput = clone.querySelector(".lora-strength");
+        pathInput.value = lora.path || "";
+        strengthInput.value = lora.strength ?? 1.0;
+        pathInput.addEventListener("input", (e) => {
+            state.loras[index].path = e.target.value;
+            sync();
+        });
+        strengthInput.addEventListener("input", (e) => {
+            state.loras[index].strength = parseFloat(e.target.value) || 0.0;
+            sync();
+        });
+        clone.querySelector(".remove-lora-btn").addEventListener("click", () => {
+            state.loras.splice(index, 1);
+            sync();
+            renderLoras();
+        });
+        container.appendChild(clone);
+    });
+    const addBtn = document.getElementById("add-lora-btn");
+    if (addBtn) {
+        const atMax = loras.length >= 8;
+        addBtn.disabled = atMax;
+        addBtn.style.opacity = atMax ? "0.5" : "1";
+        addBtn.style.cursor = atMax ? "not-allowed" : "pointer";
+    }
+}
+
+// Add button handler
+document.getElementById("add-lora-btn").addEventListener("click", () => {
+    if (!state.loras) state.loras = [];
+    state.loras.push({ path: "", strength: 1.0 });
+    renderLoras();
+});
 
 /* ── sync ───────────────────────────────────────────────────────── */
 
@@ -894,6 +990,7 @@ function renderModelChecks(info) {
     row(info.exists ? "ok" : "bad", "Model directory", info.path),
     row(info.has_fl2va ? "ok" : "bad", "FL2VA pipeline — required for every render", info.has_fl2va ? "" : "FL2VA/transformer/config.json missing"),
     row(info.has_ref2va ? "ok" : "warn", "Ref2VA pipeline — needed for references", info.has_ref2va ? "" : "Ref2VA/transformer/model.safetensors.index.json missing"),
+    row(info.has_veda ? "ok" : "info", "Veda predictor — optional sparse attention", info.has_veda ? "" : "veda/minimax_h3_t2va_veda_8nfe_600step_preview_fp8.safetensors missing"),
     row(info.broken_links.length ? "bad" : "ok", info.broken_links.length ? `${info.broken_links.length} broken symlink(s)` : "Symlinks resolve", info.broken_links.slice(0, 4).join(", ")),
     row("info", `Size on disk: ${fmtBytes(info.size_bytes)}`, ""),
     row(info.h3_runs ? "ok" : "bad", "h3 binary runs", info.h3_error ? `${info.h3} — ${info.h3_error}` : info.h3),
@@ -992,10 +1089,26 @@ function onGlobalKeydown(e) {
 
 /* ── wiring ─────────────────────────────────────────────────────── */
 
+/* The sparse method picks which knob group shows; Sol-Attn is training-free
+ * and needs no predictor, just its three knobs. */
+function syncSparseVisibility() {
+  const method = $("sparse").value;
+  $("veda_fields").hidden = method !== "veda";
+  $("sol_fields").hidden = method !== "sol";
+}
+
 function bindForm() {
-  ["steps", "layers", "reuse", "seed", "frames", "label", "internal", "tokenReduction", "int8RowFc2", "ssdStreaming",
-    "zeroCopy", "prefetchDepth", "prefetchWorkers", "previewModeSingle", "previewModeAll", "extraArgs"]
+  ["steps", "layers", "reuse", "seed", "frames", "label", "internal", "tokenReduction",
+    "sol_tau", "sol_min_tokens", "sol_start_fraction",
+    "veda_sparsity", "veda_reference_sparsity", "use_int8_row_fc2", "ssdStreaming",
+    "zeroCopy", "prefetchDepth", "prefetchWorkers", "previewModeSingle", "previewModeAll",
+    "text_enc_size", "use_f16_dit",
+    "lup_enabled", "lup_scale", "lup_denoise", "lup_steps", "lup_shift", "lup_start_offset",
+    "reference_image_size", "use_reference_rope", "use_slower_bf16_mlp", "use_slower_bf16_qkv", "use_slower_bf16_attention_output",
+    "use_slower_row_major_attention_output", "use_slower_unfused_int8_inputs", "use_slower_unfused_qkv_rope",
+    "use_slower_scalar_qkv_rms", "use_slower_uncached_int8_scales", "use_slower_dynamic_fc1_k", "use_slower_grouped_quantizer"]
     .forEach((id) => $(id).addEventListener("input", sync));
+  $("sparse").addEventListener("input", () => { syncSparseVisibility(); sync(); });
   $("previewToggle").addEventListener("input", () => { syncPreviewModeEnabled(); sync(); });
   $("width").addEventListener("change", onDimensionsTyped);
   $("height").addEventListener("change", onDimensionsTyped);
@@ -1119,6 +1232,11 @@ async function init() {
   state.interactive = cfg.interactive || { loaded: false };
   $("terminalForm").hidden = !cfg.allow_shell;
   renderModelDot(cfg.model_info);
+  const vedaOption = $("sparse").querySelector('option[value="veda"]');
+  vedaOption.disabled = !cfg.model_info.has_veda;
+  vedaOption.textContent = cfg.model_info.has_veda ?
+    "Veda — learned tile dropping" :
+    "Veda — needs the veda/ predictor bundle";
   if (!cfg.ffmpeg || !cfg.ffprobe) {
     toast("ffmpeg/ffprobe not found — thumbnails, frame extraction and the timeline won't work.", { kind: "error", hint: "Install with `brew install ffmpeg`, or set H3_FFMPEG / H3_FFPROBE." });
   }

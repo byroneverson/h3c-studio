@@ -112,9 +112,10 @@ make -j8
 cd ..
 ```
 
-This produces `h3c/h3`. See [h3c/README.md](h3c/README.md) for the full CLI
-reference, sampler/preset tuning, and the environment variables used for
-performance diagnosis.
+This produces `h3c/build/h3` (all build outputs live under `h3c/build/`;
+test binaries in `h3c/build/tests/`). See [h3c/README.md](h3c/README.md) for
+the full CLI reference, sampler/preset tuning, and the environment variables
+used for performance diagnosis.
 
 ### 3. Download the model
 
@@ -196,7 +197,7 @@ du -sh MiniMax-H3                 # expect ~66 GB
 ### Running
 
 ```bash
-./dist/h3studio --h3 ./h3c/h3 --model /path/to/MiniMax-H3
+./dist/h3studio --h3 ./h3c/build/h3 --model /path/to/MiniMax-H3
 ```
 
 Open http://127.0.0.1:8710. The paths are remembered in `sessions/h3.json` and
@@ -260,6 +261,13 @@ reference counts and durations, inputs that actually exist in the session —
 and the same errors show in the render bar as you edit. **Command** shows the
 exact argv (or REPL commands) the server will run, built by the same code that
 runs it.
+
+**Block-sparse attention is selectable.** The Sparse attention picker offers
+off, **Veda** (learned tile routing; needs the 275 MB predictor under the
+model's `veda/`, and the option is disabled until it's installed) and
+**Sol-Attn** (training-free, threshold-routed 64-token blocks), each with its
+own knobs — sparsity and reference budget for Veda, tau / min-tokens /
+dense-start fraction for Sol.
 
 **Canvas by aspect ratio.** Pick 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9,
 **Match input** (follows the first anchor or image reference) or Custom, then
@@ -446,8 +454,9 @@ must: other websites and other machines driving it.
 - One render at a time, deliberately.
 - Stop sends `SIGTERM` to h3's process group, then `SIGKILL` after 3 seconds.
   Stopping an interactive render unloads h3.c.
-- Interactive h3.c accepts image references only; use One-shot for video or
-  audio references.
+- Interactive h3.c supports image, video, and audio references (matching
+  One-shot); the reference count limits (9 image / 3 video / 3 audio, 12
+  total, 15 s total audio) apply in both modes.
 - Extra arguments in Interactive mode apply when h3.c is loaded, not per
   render.
 

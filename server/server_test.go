@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -92,13 +93,12 @@ func TestValidate(t *testing.T) {
 			p.Mode = "ref"
 			p.Refs = []Ref{{Name: "clip.mp4", Kind: "video", Mode: "replace", Duration: dur(5)}}
 		}, caps, "Replacement audio"},
-		{"interactive video", func(p *RenderParams) {
-			p.Mode, p.RunMode = "ref", "interactive"
-			p.Refs = []Ref{{Name: "clip.mp4", Kind: "video", Duration: dur(5)}}
-		}, caps, "image references only"},
+		{"text enc", func(p *RenderParams) { p.TextEncSize = "16b" }, caps, "Text encoder"},
+		{"lup scale", func(p *RenderParams) { p.LupEnabled, p.LupScale = true, 9 }, caps, "upscaler scale"},
+		{"lup denoise", func(p *RenderParams) { p.LupEnabled, p.LupDenoise = true, 1.5 }, caps, "upscaler denoise"},
+		{"lup steps", func(p *RenderParams) { p.LupEnabled, p.LupSteps = true, 1 }, caps, "upscaler steps"},
 		{"env key", func(p *RenderParams) { p.Env = map[string]string{"DYLD_INSERT_LIBRARIES": "/tmp/x.dylib"} }, caps, "not allowed"},
 		{"env value", func(p *RenderParams) { p.Env = map[string]string{"H3_X": "a\nb"} }, caps, "invalid value"},
-		{"extra arg", func(p *RenderParams) { p.ExtraArgs = []string{"-o", "/tmp/x.mp4"} }, caps, "not allowed"},
 		{"steps", func(p *RenderParams) { p.Steps = 1 }, caps, "Steps"},
 	}
 	for _, tc := range cases {
@@ -110,21 +110,6 @@ func TestValidate(t *testing.T) {
 				t.Fatalf("errors %q do not mention %q", errs, tc.want)
 			}
 		})
-	}
-}
-
-func TestCheckExtraArgs(t *testing.T) {
-	ok := [][]string{nil, {"--use-reference-rope"}, {"--ref-image-size", "max", "--use-slower-bf16-mlp"}}
-	for _, args := range ok {
-		if err := checkExtraArgs(args); err != nil {
-			t.Errorf("checkExtraArgs(%q) = %v", args, err)
-		}
-	}
-	bad := [][]string{{"--frames-dir", "/tmp"}, {"--ref-image-size"}, {"--ref-image-size", "huge"}, {"--use-x=1"}, {"--seed", "1"}, {"--use-int8-row-fc2"}}
-	for _, args := range bad {
-		if err := checkExtraArgs(args); err == nil {
-			t.Errorf("checkExtraArgs(%q) accepted", args)
-		}
 	}
 }
 
@@ -140,6 +125,7 @@ func TestNormalizeDropsOtherModesConditioning(t *testing.T) {
 }
 
 func TestBuildOneShotArgs(t *testing.T) {
+	inputs := t.TempDir()
 	p := validParams()
 	p.Mode = "ref"
 	p.Refs = []Ref{
@@ -150,37 +136,107 @@ func TestBuildOneShotArgs(t *testing.T) {
 	}
 	p.RenderWidth, p.RenderHeight = 384, 384
 	p.TokenReduction = true
-	p.Int8RowFC2 = true
-	p.ExtraArgs = []string{"--use-reference-rope"}
-	got := BuildOneShotArgs(p, "/m", "/in", "/out/take.mp4")
-	want := []string{
-		"--profile", "-d", "/m", "-p", "a shot", "--show", "--preview-mode", "estimate",
-		"--ref-image", "/in/a.png", "--ref-video-audio", "/in/clip.mp4", "/in/voice.wav",
-		"--ref-silent-video", "/in/quiet.mp4", "--ref-audio", "/in/voice.wav",
-		"--width", "512", "--height", "512", "--render-width", "384", "--render-height", "384",
-		"--frames", "22", "--steps", "4", "--layers", "50", "--reuse", "1",
-		"--token-reduction", "--use-int8-row-fc2", "--use-reference-rope", "--seed", "7", "-o", "/out/take.mp4",
+	p.UseInt8RowFC2 = true
+	p.Loras = []Lora{{Path: "rel/turbo.safetensors", Strength: 0.7}}
+	p.LupLoras = []Lora{{Path: "/abs/hires.safetensors", Strength: 1}}
+	p.LupEnabled = true
+	got := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4")
+	if len(got) != 2 || got[0] != "--config" {
+		t.Fatalf("BuildOneShotArgs = %q, want [--config path]", got)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("argv mismatch\n got %q\nwant %q", got, want)
+	if got[1] != filepath.Join(inputs, "h3_active_config.json") {
+		t.Fatalf("config path = %q", got[1])
+	}
+	var cfg map[string]any
+	data, err := os.ReadFile(got[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	number := func(key string) float64 {
+		v, ok := cfg[key].(float64)
+		if !ok {
+			t.Fatalf("config %s = %v, want a number", key, cfg[key])
+		}
+		return v
+	}
+	if cfg["model-dir"] != "/m" || cfg["prompt"] != "a shot" || cfg["output"] != "/out/take.mp4" {
+		t.Fatalf("config basics = %v", cfg)
+	}
+	if number("width") != 512 || number("height") != 512 ||
+		number("render-width") != 384 || number("render-height") != 384 ||
+		number("frames") != 22 || number("steps") != 4 || number("layers") != 50 ||
+		number("seed") != 7 {
+		t.Fatalf("config geometry = %v", cfg)
+	}
+	if cfg["token-reduction"] != true || cfg["use-int8-row-fc2"] != true ||
+		cfg["lup-enabled"] != true || cfg["profile"] != true ||
+		cfg["show"] != true || cfg["preview-mode"] != "estimate" {
+		t.Fatalf("config toggles = %v", cfg)
+	}
+	refs, ok := cfg["references"].([]any)
+	if !ok || len(refs) != 4 {
+		t.Fatalf("references = %v", cfg["references"])
+	}
+	ref0 := refs[0].(map[string]any)
+	if ref0["type"] != "image" || ref0["path"] != filepath.Join(inputs, "a.png") {
+		t.Fatalf("reference 0 = %v", ref0)
+	}
+	ref1 := refs[1].(map[string]any)
+	if ref1["type"] != "video-audio" || ref1["audio-path"] != filepath.Join(inputs, "voice.wav") {
+		t.Fatalf("reference 1 = %v", ref1)
+	}
+	ref2 := refs[2].(map[string]any)
+	if ref2["type"] != "video" || ref2["audio"] != false {
+		t.Fatalf("reference 2 = %v", ref2)
+	}
+	loras, ok := cfg["loras"].([]any)
+	if !ok || len(loras) != 1 {
+		t.Fatalf("loras = %v", cfg["loras"])
+	}
+	lora0 := loras[0].(map[string]any)
+	if lora0["path"] != filepath.Join(inputs, "rel/turbo.safetensors") || lora0["strength"] != 0.7 {
+		t.Fatalf("lora 0 = %v", lora0)
+	}
+	lupLoras, ok := cfg["lup-loras"].([]any)
+	if !ok || len(lupLoras) != 1 {
+		t.Fatalf("lup-loras = %v", cfg["lup-loras"])
+	}
+	if lupLoras[0].(map[string]any)["path"] != "/abs/hires.safetensors" {
+		t.Fatalf("lup lora 0 = %v", lupLoras[0])
 	}
 
 	off := false
 	p = validParams()
 	p.Mode, p.FirstFrame, p.LastFrame = "anchor", "f.png", "l.png"
 	p.Preview = &off
-	p.SSDStreaming, p.Int8RowFC2, p.CoreReuse = true, true, 4
-	got = BuildOneShotArgs(p, "/m", "/in", "/o.mp4")
-	joined := strings.Join(got, " ")
-	for _, want := range []string{"--first-frame /in/f.png", "--last-frame /in/l.png", "--core-reuse 4", "--ssd-streaming"} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("argv %q missing %q", joined, want)
-		}
+	p.SSDStreaming, p.UseInt8RowFC2, p.CoreReuse = true, true, 4
+	got = BuildOneShotArgs(p, "/m", inputs, "/o.mp4")
+	data, err = os.ReadFile(got[1])
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, unwanted := range []string{"--show", "--reuse", "--use-int8-row-fc2"} {
-		if strings.Contains(joined, unwanted+" ") {
-			t.Errorf("argv %q should not contain %q", joined, unwanted)
-		}
+	cfg = nil
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg["first-frame"] != filepath.Join(inputs, "f.png") ||
+		cfg["last-frame"] != filepath.Join(inputs, "l.png") {
+		t.Fatalf("anchors = %v", cfg)
+	}
+	if cfg["core-reuse"] != float64(4) || cfg["ssd-streaming"] != true {
+		t.Fatalf("reuse/ssd = %v", cfg)
+	}
+	if _, has := cfg["use-int8-row-fc2"]; has {
+		t.Errorf("SSD streaming should suppress int8 row FC2: %v", cfg)
+	}
+	if _, has := cfg["show"]; has {
+		t.Errorf("preview off should not set show: %v", cfg)
+	}
+	if _, has := cfg["preview-mode"]; has {
+		t.Errorf("preview off should not set preview-mode: %v", cfg)
 	}
 }
 
@@ -197,11 +253,120 @@ func TestBuildInteractiveCommands(t *testing.T) {
 		t.Fatalf("prompt not flattened: %q", last)
 	}
 	joined := strings.Join(got, "\n")
-	for _, want := range []string{"!size 512x512", "!frames 22", "!seed 7", "!show on", "!render-size native", "!refs clear", "!ref-image /in/a.png"} {
+	for _, want := range []string{"!size 512x512", "!frames 22", "!seed 7", "!show on", "!render-size native", "!refs free", "!ref-image /in/a.png"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("commands missing %q:\n%s", want, joined)
 		}
 	}
+	// The engine only understands "free", never "clear".
+	for _, unwanted := range []string{"!refs clear", "!first clear", "!last clear"} {
+		if strings.Contains(joined, unwanted) {
+			t.Errorf("commands contain %q:\n%s", unwanted, joined)
+		}
+	}
+	// A resident session carries state between renders, so every knob is
+	// set explicitly even at defaults.
+	for _, want := range []string{"!first free", "!last free", "!text-enc 32b",
+		"!f16-dit off", "!reference-rope off", "!lora free", "!lup-lora free", "!lup off"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("commands missing %q:\n%s", want, joined)
+		}
+	}
+	if strings.Contains(joined, "!lup-scale") {
+		t.Errorf("disabled lup should not set lup parameters:\n%s", joined)
+	}
+}
+
+func TestBuildInteractiveCommandsRefKinds(t *testing.T) {
+	p := validParams()
+	p.Mode = "ref"
+	p.Refs = []Ref{
+		{Name: "a.png", Kind: "image"},
+		{Name: "clip.mp4", Kind: "video"},
+		{Name: "quiet.mp4", Kind: "video", Mode: "silent"},
+		{Name: "voice.wav", Kind: "audio"},
+		{Name: "clip2.mp4", Kind: "video", Mode: "replace", PairedAudio: "alt.wav"},
+	}
+	got := BuildInteractiveCommands(p, "/in", "/work")
+	joined := strings.Join(got, "\n") + "\n"
+	for _, want := range []string{
+		"!ref-image /in/a.png\n",
+		"!ref-video /in/clip.mp4\n",
+		"!ref-video /in/quiet.mp4 silent\n",
+		"!ref-audio /in/voice.wav\n",
+		"!ref-video-audio /in/clip2.mp4 /in/alt.wav\n",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("commands missing %q:\n%s", want, joined)
+		}
+	}
+}
+
+func TestBuildInteractiveCommandsFeatures(t *testing.T) {
+	p := validParams()
+	p.TextEncSize = "8b"
+	p.UseF16Dit = true
+	p.Loras = []Lora{
+		{Path: "rel/turbo.safetensors", Strength: 0.5},
+		{Path: "/abs/extra.safetensors", Strength: 1},
+	}
+	p.LupLoras = []Lora{{Path: "hires.safetensors", Strength: 0.25}}
+	p.LupEnabled = true
+	p.LupScale, p.LupDenoise = 2, 0.6
+	p.LupSteps, p.LupShift, p.LupStartOffset = 4, 8, 0.4
+	got := BuildInteractiveCommands(p, "/in", "/work")
+	joined := strings.Join(got, "\n")
+	for _, want := range []string{
+		"!text-enc 8b", "!f16-dit on",
+		"!lora free",
+		"!lora-add /in/rel/turbo.safetensors 0.5",
+		"!lora-add /abs/extra.safetensors 1",
+		"!lup-lora free",
+		"!lup-lora-add /in/hires.safetensors 0.25",
+		"!lup on",
+		"!lup-scale 2", "!lup-denoise 0.6", "!lup-steps 4",
+		"!lup-shift 8", "!lup-start-offset 0.4",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("commands missing %q:\n%s", want, joined)
+		}
+	}
+	// The reset commands must precede the adds, or a resident session
+	// accumulates stale LoRAs.
+	loraFree := strings.Index(joined, "!lora free")
+	loraAdd := strings.Index(joined, "!lora-add")
+	lupFree := strings.Index(joined, "!lup-lora free")
+	lupAdd := strings.Index(joined, "!lup-lora-add")
+	if loraFree < 0 || loraAdd < loraFree || lupFree < 0 || lupAdd < lupFree {
+		t.Errorf("LoRA resets do not precede their adds:\n%s", joined)
+	}
+}
+
+func TestBuildInteractiveCommandsSsdInt8Order(t *testing.T) {
+	// The engine rejects !ssd-streaming on while int8 row FC2 is on, so a
+	// resident session's stale int8 state must be cleared first.
+	p := validParams()
+	p.SSDStreaming, p.UseInt8RowFC2 = true, true
+	got := BuildInteractiveCommands(p, "/in", "/work")
+	joined := strings.Join(got, "\n")
+	int8Clear := strings.Index(joined, "!use-int8-row-fc2 off")
+	ssdOn := strings.Index(joined, "!ssd-streaming on")
+	if int8Clear < 0 || ssdOn < 0 || int8Clear > ssdOn {
+		t.Errorf("int8-off does not precede ssd-on:\n%s", joined)
+	}
+	// With SSD on, the intended int8 value is off in both places.
+	if strings.Contains(joined, "!use-int8-row-fc2 on") {
+		t.Errorf("SSD render should never enable int8 row FC2:\n%s", joined)
+	}
+}
+
+func contains(haystack []string, needle string) bool {
+	for _, s := range haystack {
+		if s == needle {
+			return true
+		}
+	}
+	return false
 }
 
 func TestEnvFor(t *testing.T) {

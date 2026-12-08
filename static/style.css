@@ -212,6 +212,7 @@ input[type=number], #extraArgs { font-family: var(--mono); }
 
 .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 9px; }
 .fields.three { grid-template-columns: repeat(3, 1fr); }
+.fields[hidden] { display: none; }
 .fields label, .labelfield { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--ink-3); }
 .labelfield.extra { margin-top: 12px; }
 .resolution-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; margin-top: 10px; }
