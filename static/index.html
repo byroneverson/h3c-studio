@@ -236,19 +236,19 @@
 
       <details class="block">
         <summary><h2>Extra Arguments</h2></summary>
-        <p class="hint">Defaults match h3.c's engine defaults (all off / match). The use_slower_* boxes are diagnostic fallbacks that replace one fused or fast kernel path at a time — leave them off unless a debug session says otherwise.</p>
+        <p class="hint">Defaults match h3.c's engine defaults (all off / match). The use_int8_* boxes are the engine's int8 kernel routes — checked means the fast int8 path (the engine default); uncheck one to darken it and force its slower variant for A/B debugging.</p>
         <label class="check"><input type="checkbox" id="reference_image_size"> reference_image_size = max<em>unchecked = match the reference to the render grid (engine default)</em></label>
         <label class="check"><input type="checkbox" id="use_reference_rope"> use_reference_rope<em>spatial RoPE for references</em></label>
-        <label class="check"><input type="checkbox" id="use_slower_bf16_mlp"> use_slower_bf16_mlp<em>cannot combine with Fast int8 FC2</em></label>
-        <label class="check"><input type="checkbox" id="use_slower_bf16_qkv"> use_slower_bf16_qkv</label>
-        <label class="check"><input type="checkbox" id="use_slower_bf16_attention_output"> use_slower_bf16_attention_output</label>
-        <label class="check"><input type="checkbox" id="use_slower_row_major_attention_output"> use_slower_row_major_attention_output</label>
-        <label class="check"><input type="checkbox" id="use_slower_unfused_int8_inputs"> use_slower_unfused_int8_inputs</label>
-        <label class="check"><input type="checkbox" id="use_slower_unfused_qkv_rope"> use_slower_unfused_qkv_rope</label>
-        <label class="check"><input type="checkbox" id="use_slower_scalar_qkv_rms"> use_slower_scalar_qkv_rms</label>
-        <label class="check"><input type="checkbox" id="use_slower_uncached_int8_scales"> use_slower_uncached_int8_scales</label>
-        <label class="check"><input type="checkbox" id="use_slower_dynamic_fc1_k"> use_slower_dynamic_fc1_k</label>
-        <label class="check"><input type="checkbox" id="use_slower_grouped_quantizer"> use_slower_grouped_quantizer</label>
+        <label class="check"><input type="checkbox" id="use_int8_mlp" checked> use_int8_mlp<em>uncheck for the BF16 MLP; cannot combine with Fast int8 FC2</em></label>
+        <label class="check"><input type="checkbox" id="use_int8_qkv" checked> use_int8_qkv</label>
+        <label class="check"><input type="checkbox" id="use_int8_attention_out" checked> use_int8_attention_out</label>
+        <label class="check"><input type="checkbox" id="use_int8_head_major_attention_out" checked> use_int8_head_major_attention_out</label>
+        <label class="check"><input type="checkbox" id="use_int8_fused_inputs" checked> use_int8_fused_inputs</label>
+        <label class="check"><input type="checkbox" id="use_int8_fused_qkv_rope" checked> use_int8_fused_qkv_rope</label>
+        <label class="check"><input type="checkbox" id="use_int8_vector_qkv_rms" checked> use_int8_vector_qkv_rms</label>
+        <label class="check"><input type="checkbox" id="use_int8_cached_scales" checked> use_int8_cached_scales</label>
+        <label class="check"><input type="checkbox" id="use_int8_fc1_known_k" checked> use_int8_fc1_known_k</label>
+        <label class="check"><input type="checkbox" id="use_int8_128t_quantizer" checked> use_int8_128t_quantizer</label>
       </details>
 
       <div class="block">

@@ -40,54 +40,64 @@ type Lora struct {
 
 // RenderParams is the render request the UI sends (and setting.json stores).
 type RenderParams struct {
-	Session                      string   `json:"session_name"`
-	Label                        string   `json:"label"`
-	Mode                         string   `json:"mode"` // "ref" | "anchor" | "text"
-	Prompt                       string   `json:"prompt"`
-	Width                        int      `json:"width"`
-	Height                       int      `json:"height"`
-	RenderWidth                  int      `json:"render_width"`
-	RenderHeight                 int      `json:"render_height"`
-	Frames                       int      `json:"frames"`
-	Steps                        int      `json:"steps"`
-	Layers                       int      `json:"layers"`
-	Reuse                        int      `json:"reuse"`
-	CoreReuse                    int      `json:"core_reuse"`
-	Seed                         int64    `json:"seed"`
-	TokenReduction               bool     `json:"token_reduction"`
-	SSDStreaming                 bool     `json:"ssd_streaming"`
-	UseInt8RowFC2                bool     `json:"use_int8_row_fc2"`
-	Sparse                       string   `json:"sparse"` // "off", "sol" or "veda"
-	SolTau                       float32  `json:"sol_tau"`
-	SolMinTokens                 int      `json:"sol_min_tokens"`
-	SolStartFraction             *float32 `json:"sol_start_fraction"` // nil: the engine default
-	VedaSparsity                 float32  `json:"veda_sparsity"`
-	VedaReferenceSparsity        float32  `json:"veda_reference_sparsity"`
-	TextEncSize                  string   `json:"text_enc_size"`
-	UseF16Dit                    bool     `json:"use_f16_dit"`
-	Loras                        []Lora   `json:"loras"`
-	LupLoras                     []Lora   `json:"lup_loras"`
-	LupEnabled                   bool     `json:"lup_enabled"`
-	LupScale                     float32  `json:"lup_scale"`
-	LupDenoise                   float32  `json:"lup_denoise"`
-	LupSteps                     int      `json:"lup_steps"`
-	LupShift                     int      `json:"lup_shift"`
-	LupStartOffset               float32  `json:"lup_start_offset"`
-	ReferenceImageSize           bool     `json:"reference_image_size"` // true for "max", false for "match"
-	UseReferenceRope             bool     `json:"use_reference_rope"`
-	UseSlowerBf16Mlp             bool     `json:"use_slower_bf16_mlp"`
-	UseSlowerBf16Qkv             bool     `json:"use_slower_bf16_qkv"`
-	UseSlowerBf16AttentionOutput bool     `json:"use_slower_bf16_attention_output"`
-	UseSlowerRowMajorAttention   bool     `json:"use_slower_row_major_attention_output"`
-	UseSlowerUnfusedInt8Inputs   bool     `json:"use_slower_unfused_int8_inputs"`
-	UseSlowerUnfusedQkvRope      bool     `json:"use_slower_unfused_qkv_rope"`
-	UseSlowerScalarQkvRms        bool     `json:"use_slower_scalar_qkv_rms"`
-	UseSlowerUncachedInt8Scales  bool     `json:"use_slower_uncached_int8_scales"`
-	UseSlowerDynamicFc1K         bool     `json:"use_slower_dynamic_fc1_k"`
-	UseSlowerGroupedQuantizer    bool     `json:"use_slower_grouped_quantizer"`
-	RunMode                      string   `json:"run_mode"`
-	Preview                      *bool    `json:"preview"`
-	PreviewAllFrames             bool     `json:"previewAllFrames"`
+	Session               string   `json:"session_name"`
+	Label                 string   `json:"label"`
+	Mode                  string   `json:"mode"` // "ref" | "anchor" | "text"
+	Prompt                string   `json:"prompt"`
+	Width                 int      `json:"width"`
+	Height                int      `json:"height"`
+	RenderWidth           int      `json:"render_width"`
+	RenderHeight          int      `json:"render_height"`
+	Frames                int      `json:"frames"`
+	Steps                 int      `json:"steps"`
+	Layers                int      `json:"layers"`
+	Reuse                 int      `json:"reuse"`
+	CoreReuse             int      `json:"core_reuse"`
+	Seed                  int64    `json:"seed"`
+	TokenReduction        bool     `json:"token_reduction"`
+	SSDStreaming          bool     `json:"ssd_streaming"`
+	UseInt8RowFC2         bool     `json:"use_int8_row_fc2"`
+	Sparse                string   `json:"sparse"` // "off", "sol" or "veda"
+	SolTau                float32  `json:"sol_tau"`
+	SolMinTokens          int      `json:"sol_min_tokens"`
+	SolStartFraction      *float32 `json:"sol_start_fraction"` // nil: the engine default
+	VedaSparsity          float32  `json:"veda_sparsity"`
+	VedaReferenceSparsity float32  `json:"veda_reference_sparsity"`
+	TextEncSize           string   `json:"text_enc_size"`
+	UseF16Dit             bool     `json:"use_f16_dit"`
+	Loras                 []Lora   `json:"loras"`
+	LupLoras              []Lora   `json:"lup_loras"`
+	LupEnabled            bool     `json:"lup_enabled"`
+	LupScale              float32  `json:"lup_scale"`
+	LupDenoise            float32  `json:"lup_denoise"`
+	LupSteps              int      `json:"lup_steps"`
+	LupShift              int      `json:"lup_shift"`
+	LupStartOffset        float32  `json:"lup_start_offset"`
+	ReferenceImageSize    bool     `json:"reference_image_size"` // true for "max", false for "match"
+	UseReferenceRope      bool     `json:"use_reference_rope"`
+	// The affirmative int8 route keys (h3.c use-int8-*). nil = the
+	// engine default (on wherever the hardware allows); false opts
+	// one route back to its slower variant. They replaced the old
+	// inverted use_slower_* fields when h3.c flipped the defaults.
+	UseInt8Mlp                   *bool `json:"use_int8_mlp"`
+	UseInt8Qkv                   *bool `json:"use_int8_qkv"`
+	UseInt8AttentionOut          *bool `json:"use_int8_attention_out"`
+	UseInt8HeadMajorAttentionOut *bool `json:"use_int8_head_major_attention_out"`
+	UseInt8FusedInputs           *bool `json:"use_int8_fused_inputs"`
+	UseInt8FusedQkvRope          *bool `json:"use_int8_fused_qkv_rope"`
+	UseInt8VectorQkvRms          *bool `json:"use_int8_vector_qkv_rms"`
+	UseInt8CachedScales          *bool `json:"use_int8_cached_scales"`
+	UseInt8Fc1KnownK             *bool `json:"use_int8_fc1_known_k"`
+	UseInt8128tQuantizer         *bool `json:"use_int8_128t_quantizer"`
+	// Development knobs that used to be H3_* env vars (zero-copy
+	// weight mapping, Qwen prefetch tuning); now config keys
+	// (dev-zero-copy-weights, dev-qwen-prefetch[-depth]).
+	DevZeroCopyWeights   string `json:"dev_zero_copy_weights"` // "", "0", "1" or "transformer"
+	DevQwenPrefetch      *int   `json:"dev_qwen_prefetch"`     // nil: engine default
+	DevQwenPrefetchDepth *int   `json:"dev_qwen_prefetch_depth"`
+	RunMode              string `json:"run_mode"`
+	Preview              *bool  `json:"preview"`
+	PreviewAllFrames     bool   `json:"previewAllFrames"`
 	// PreviewMode is the engine's "preview-mode": "estimate" (default,
 	// reconstructs the clean sample) or "raw" (literal noisy sample).
 	PreviewMode string            `json:"preview_mode"`
@@ -99,57 +109,69 @@ type RenderParams struct {
 
 // H3Config matches the C/Objective-C JSON configuration structure exactly.
 type H3Config struct {
-	ModelDir                         string        `json:"model-dir,omitempty"`
-	Prompt                           string        `json:"prompt,omitempty"`
-	Output                           string        `json:"output,omitempty"`
-	Width                            int           `json:"width,omitempty"`
-	Height                           int           `json:"height,omitempty"`
-	RenderWidth                      int           `json:"render-width,omitempty"`
-	RenderHeight                     int           `json:"render-height,omitempty"`
-	Frames                           int           `json:"frames,omitempty"`
-	Steps                            int           `json:"steps,omitempty"`
-	Reuse                            int           `json:"reuse,omitempty"`
-	Layers                           int           `json:"layers,omitempty"`
-	CoreReuse                        int           `json:"core-reuse,omitempty"`
-	Seed                             int64         `json:"seed,omitempty"`
-	FirstFrame                       string        `json:"first-frame,omitempty"`
-	LastFrame                        string        `json:"last-frame,omitempty"`
-	ReferenceImageSize               string        `json:"ref-image-size,omitempty"`
-	References                       []H3RefConfig `json:"references,omitempty"`
-	Show                             bool          `json:"show,omitempty"`
-	PreviewFrames                    int           `json:"preview-frames,omitempty"`
-	PreviewMode                      string        `json:"preview-mode,omitempty"`
-	TokenReduction                   bool          `json:"token-reduction,omitempty"`
-	SSDStreaming                     bool          `json:"ssd-streaming,omitempty"`
-	UseInt8RowFC2                    bool          `json:"use-int8-row-fc2,omitempty"`
-	Sparse                           string        `json:"sparse,omitempty"`
-	SolTau                           float32       `json:"sol-tau"`
-	SolMinTokens                     int           `json:"sol-min-tokens"`
-	SolStartFraction                 float32       `json:"sol-start-fraction"`
-	VedaSparsity                     float32       `json:"veda-sparsity,omitempty"`
-	VedaReferenceSparsity            float32       `json:"veda-reference-sparsity,omitempty"`
-	TextEncSize                      string        `json:"text-enc-size,omitempty"`
-	UseF16Dit                        bool          `json:"use-f16-dit,omitempty"`
-	Loras                            []Lora        `json:"loras,omitempty"`
-	LupLoras                         []Lora        `json:"lup-loras,omitempty"`
-	LupEnabled                       bool          `json:"lup-enabled,omitempty"`
-	LupScale                         float32       `json:"lup-scale,omitempty"`
-	LupDenoise                       float32       `json:"lup-denoise,omitempty"`
-	LupSteps                         int           `json:"lup-steps,omitempty"`
-	LupShift                         int           `json:"lup-shift,omitempty"`
-	LupStartOffset                   float32       `json:"lup-start-offset,omitempty"`
-	UseReferenceRope                 bool          `json:"use-reference-rope,omitempty"`
-	UseSlowerBf16Mlp                 bool          `json:"use-slower-bf16-mlp,omitempty"`
-	UseSlowerBf16Qkv                 bool          `json:"use-slower-bf16-qkv,omitempty"`
-	UseSlowerBf16AttentionOutput     bool          `json:"use-slower-bf16-attention-output,omitempty"`
-	UseSlowerRowMajorAttentionOutput bool          `json:"use-slower-row-major-attention-output,omitempty"`
-	UseSlowerUnfusedInt8Inputs       bool          `json:"use-slower-unfused-int8-inputs,omitempty"`
-	UseSlowerUnfusedQkvRope          bool          `json:"use-slower-unfused-qkv-rope,omitempty"`
-	UseSlowerScalarQkvRms            bool          `json:"use-slower-scalar-qkv-rms,omitempty"`
-	UseSlowerUncachedInt8Scales      bool          `json:"use-slower-uncached-int8-scales,omitempty"`
-	UseSlowerDynamicFc1K             bool          `json:"use-slower-dynamic-fc1-k,omitempty"`
-	UseSlowerGroupedQuantizer        bool          `json:"use-slower-grouped-quantizer,omitempty"`
-	Profile                          bool          `json:"profile,omitempty"`
+	ModelDir              string        `json:"model-dir,omitempty"`
+	Prompt                string        `json:"prompt,omitempty"`
+	Output                string        `json:"output,omitempty"`
+	Width                 int           `json:"width,omitempty"`
+	Height                int           `json:"height,omitempty"`
+	RenderWidth           int           `json:"render-width,omitempty"`
+	RenderHeight          int           `json:"render-height,omitempty"`
+	Frames                int           `json:"frames,omitempty"`
+	Steps                 int           `json:"steps,omitempty"`
+	Reuse                 int           `json:"reuse,omitempty"`
+	Layers                int           `json:"layers,omitempty"`
+	CoreReuse             int           `json:"core-reuse,omitempty"`
+	Seed                  int64         `json:"seed,omitempty"`
+	FirstFrame            string        `json:"first-frame,omitempty"`
+	LastFrame             string        `json:"last-frame,omitempty"`
+	ReferenceImageSize    string        `json:"ref-image-size,omitempty"`
+	References            []H3RefConfig `json:"references,omitempty"`
+	Show                  bool          `json:"show,omitempty"`
+	PreviewFrames         int           `json:"preview-frames,omitempty"`
+	PreviewMode           string        `json:"preview-mode,omitempty"`
+	TokenReduction        bool          `json:"token-reduction,omitempty"`
+	SSDStreaming          bool          `json:"ssd-streaming,omitempty"`
+	UseInt8RowFC2         bool          `json:"use-int8-row-fc2,omitempty"`
+	Sparse                string        `json:"sparse,omitempty"`
+	SolTau                float32       `json:"sol-tau"`
+	SolMinTokens          int           `json:"sol-min-tokens"`
+	SolStartFraction      float32       `json:"sol-start-fraction"`
+	VedaSparsity          float32       `json:"veda-sparsity,omitempty"`
+	VedaReferenceSparsity float32       `json:"veda-reference-sparsity,omitempty"`
+	TextEncSize           string        `json:"text-enc-size,omitempty"`
+	UseF16Dit             bool          `json:"use-f16-dit,omitempty"`
+	Loras                 []Lora        `json:"loras,omitempty"`
+	LupLoras              []Lora        `json:"lup-loras,omitempty"`
+	LupEnabled            bool          `json:"lup-enabled,omitempty"`
+	LupScale              float32       `json:"lup-scale,omitempty"`
+	LupDenoise            float32       `json:"lup-denoise,omitempty"`
+	LupSteps              int           `json:"lup-steps,omitempty"`
+	LupShift              int           `json:"lup-shift,omitempty"`
+	LupStartOffset        float32       `json:"lup-start-offset,omitempty"`
+	UseReferenceRope      bool          `json:"use-reference-rope,omitempty"`
+	// Affirmative int8 keys (h3.c use-int8-*); a nil pointer omits the
+	// key and lets the engine default (on) apply, so an explicit false
+	// is the only way to darken a route.
+	UseInt8Mlp                   *bool `json:"use-int8-mlp,omitempty"`
+	UseInt8Qkv                   *bool `json:"use-int8-qkv,omitempty"`
+	UseInt8AttentionOut          *bool `json:"use-int8-attention-out,omitempty"`
+	UseInt8HeadMajorAttentionOut *bool `json:"use-int8-head-major-attention-out,omitempty"`
+	UseInt8FusedInputs           *bool `json:"use-int8-fused-inputs,omitempty"`
+	UseInt8FusedQkvRope          *bool `json:"use-int8-fused-qkv-rope,omitempty"`
+	UseInt8VectorQkvRms          *bool `json:"use-int8-vector-qkv-rms,omitempty"`
+	UseInt8CachedScales          *bool `json:"use-int8-cached-scales,omitempty"`
+	UseInt8Fc1KnownK             *bool `json:"use-int8-fc1-known-k,omitempty"`
+	UseInt8128tQuantizer         *bool `json:"use-int8-128t-quantizer,omitempty"`
+	// Dev knobs (h3.c dev-* keys); empty/nil omits.
+	DevZeroCopyWeights   string `json:"dev-zero-copy-weights,omitempty"`
+	DevQwenPrefetch      *int   `json:"dev-qwen-prefetch,omitempty"`
+	DevQwenPrefetchDepth *int   `json:"dev-qwen-prefetch-depth,omitempty"`
+	// Resolved ffmpeg/ffprobe paths, passed through so h3 uses the same
+	// binaries the studio resolved (h3 reads these as dev-ffmpeg /
+	// dev-ffprobe; the H3_FFMPEG/H3_FFPROBE env route is gone there).
+	DevFfmpeg  string `json:"dev-ffmpeg,omitempty"`
+	DevFfprobe string `json:"dev-ffprobe,omitempty"`
+	Profile    bool   `json:"profile,omitempty"`
 }
 
 type H3RefConfig struct {
@@ -310,14 +332,14 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	}
 	/* Engine ranges (h3_valid_config): core reuse [1, 6] and it cannot be
 	 * combined with denoiser reuse; int8 row FC2 cannot be combined with
-	 * the BF16 MLP. */
+	 * the BF16 MLP (the int8 MLP route explicitly darkened). */
 	if p.CoreReuse < 1 || p.CoreReuse > 6 {
 		add("Core reuse must be between 1 and 6.")
 	}
 	if p.CoreReuse > 1 && p.Reuse > 1 {
 		add("Core reuse and denoiser reuse cannot be combined.")
 	}
-	if p.UseInt8RowFC2 && p.UseSlowerBf16Mlp {
+	if p.UseInt8RowFC2 && p.UseInt8Mlp != nil && !*p.UseInt8Mlp {
 		add("int8 row FC2 cannot be combined with the BF16 MLP.")
 	}
 	switch p.TextEncSize {
@@ -480,6 +502,22 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	if audioDuration > 15 {
 		add("Combined audio reference duration is %.1fs; the limit is 15s.", audioDuration)
 	}
+	/* The dev knobs replaced H3_* env vars; validate them here the way
+	 * the env values were bounded. The engine clamps out-of-range
+	 * prefetch numbers itself, but a config error is a louder failure. */
+	if p.DevZeroCopyWeights != "" &&
+		p.DevZeroCopyWeights != "0" && p.DevZeroCopyWeights != "1" &&
+		p.DevZeroCopyWeights != "transformer" {
+		add("dev_zero_copy_weights must be \"0\", \"1\" or \"transformer\".")
+	}
+	if p.DevQwenPrefetch != nil &&
+		(*p.DevQwenPrefetch < 0 || *p.DevQwenPrefetch > 8) {
+		add("dev_qwen_prefetch must be between 0 (off) and 8 workers.")
+	}
+	if p.DevQwenPrefetchDepth != nil &&
+		(*p.DevQwenPrefetchDepth < 0 || *p.DevQwenPrefetchDepth > 6) {
+		add("dev_qwen_prefetch_depth must be between 1 and 6.")
+	}
 	for key, value := range p.Env {
 		if !envKeyRE.MatchString(key) {
 			add("Environment variable %q is not allowed (only H3_* variables).", key)
@@ -500,7 +538,7 @@ func resolveLoraPath(inputs, path string) string {
 }
 
 // writeConfigJson serializes the RenderParams into our h3 JSON config format.
-func writeConfigJson(p RenderParams, model, inputs, output string) string {
+func writeConfigJson(p RenderParams, model, inputs, output, ffmpeg, ffprobe string) string {
 	cfg := H3Config{
 		ModelDir:       model,
 		Prompt:         p.Prompt,
@@ -519,32 +557,39 @@ func writeConfigJson(p RenderParams, model, inputs, output string) string {
 		SSDStreaming:   p.SSDStreaming,
 		// The engine treats SSD streaming + int8 row FC2 as mutually
 		// exclusive (the REPL refuses the combination); mirror that here.
-		UseInt8RowFC2:                    p.UseInt8RowFC2 && !p.SSDStreaming,
-		Sparse:                           p.Sparse,
-		SolTau:                           p.SolTau,
-		SolMinTokens:                     p.SolMinTokens,
-		VedaSparsity:                     p.VedaSparsity,
-		VedaReferenceSparsity:            p.VedaReferenceSparsity,
-		TextEncSize:                      p.TextEncSize,
-		UseF16Dit:                        p.UseF16Dit,
-		LupEnabled:                       p.LupEnabled,
-		LupScale:                         p.LupScale,
-		LupDenoise:                       p.LupDenoise,
-		LupSteps:                         p.LupSteps,
-		LupShift:                         p.LupShift,
-		LupStartOffset:                   p.LupStartOffset,
-		UseReferenceRope:                 p.UseReferenceRope,
-		UseSlowerBf16Mlp:                 p.UseSlowerBf16Mlp,
-		UseSlowerBf16Qkv:                 p.UseSlowerBf16Qkv,
-		UseSlowerBf16AttentionOutput:     p.UseSlowerBf16AttentionOutput,
-		UseSlowerRowMajorAttentionOutput: p.UseSlowerRowMajorAttention,
-		UseSlowerUnfusedInt8Inputs:       p.UseSlowerUnfusedInt8Inputs,
-		UseSlowerUnfusedQkvRope:          p.UseSlowerUnfusedQkvRope,
-		UseSlowerScalarQkvRms:            p.UseSlowerScalarQkvRms,
-		UseSlowerUncachedInt8Scales:      p.UseSlowerUncachedInt8Scales,
-		UseSlowerDynamicFc1K:             p.UseSlowerDynamicFc1K,
-		UseSlowerGroupedQuantizer:        p.UseSlowerGroupedQuantizer,
-		Profile:                          true,
+		UseInt8RowFC2:         p.UseInt8RowFC2 && !p.SSDStreaming,
+		Sparse:                p.Sparse,
+		SolTau:                p.SolTau,
+		SolMinTokens:          p.SolMinTokens,
+		VedaSparsity:          p.VedaSparsity,
+		VedaReferenceSparsity: p.VedaReferenceSparsity,
+		TextEncSize:           p.TextEncSize,
+		UseF16Dit:             p.UseF16Dit,
+		LupEnabled:            p.LupEnabled,
+		LupScale:              p.LupScale,
+		LupDenoise:            p.LupDenoise,
+		LupSteps:              p.LupSteps,
+		LupShift:              p.LupShift,
+		LupStartOffset:        p.LupStartOffset,
+		UseReferenceRope:      p.UseReferenceRope,
+		// Affirmative int8 keys pass through as pointers: nil omits the
+		// key (engine default on), an explicit false darkens one route.
+		UseInt8Mlp:                   p.UseInt8Mlp,
+		UseInt8Qkv:                   p.UseInt8Qkv,
+		UseInt8AttentionOut:          p.UseInt8AttentionOut,
+		UseInt8HeadMajorAttentionOut: p.UseInt8HeadMajorAttentionOut,
+		UseInt8FusedInputs:           p.UseInt8FusedInputs,
+		UseInt8FusedQkvRope:          p.UseInt8FusedQkvRope,
+		UseInt8VectorQkvRms:          p.UseInt8VectorQkvRms,
+		UseInt8CachedScales:          p.UseInt8CachedScales,
+		UseInt8Fc1KnownK:             p.UseInt8Fc1KnownK,
+		UseInt8128tQuantizer:         p.UseInt8128tQuantizer,
+		DevZeroCopyWeights:           p.DevZeroCopyWeights,
+		DevQwenPrefetch:              p.DevQwenPrefetch,
+		DevQwenPrefetchDepth:         p.DevQwenPrefetchDepth,
+		DevFfmpeg:                    ffmpeg,
+		DevFfprobe:                   ffprobe,
+		Profile:                      true,
 	}
 	if p.SolStartFraction != nil {
 		cfg.SolStartFraction = *p.SolStartFraction
@@ -621,15 +666,17 @@ func writeConfigJson(p RenderParams, model, inputs, output string) string {
 }
 
 // BuildOneShotArgs returns ["--config", configPath] for a one-shot render.
-func BuildOneShotArgs(p RenderParams, model, inputs, output string) []string {
-	configPath := writeConfigJson(p, model, inputs, output)
+// ffmpeg/ffprobe are the studio-resolved tool paths, passed to h3 as the
+// dev-ffmpeg/dev-ffprobe config keys.
+func BuildOneShotArgs(p RenderParams, model, inputs, output, ffmpeg, ffprobe string) []string {
+	configPath := writeConfigJson(p, model, inputs, output, ffmpeg, ffprobe)
 	return []string{"--config", configPath}
 }
 
 // BuildInteractiveLaunchArgs returns ["--config", configPath] to start a resident REPL session.
-func BuildInteractiveLaunchArgs(p RenderParams, model string) []string {
+func BuildInteractiveLaunchArgs(p RenderParams, model, ffmpeg, ffprobe string) []string {
 	// For interactive sessions, pass current render params into config
-	configPath := writeConfigJson(p, model, ".", "outputs/h3.mp4")
+	configPath := writeConfigJson(p, model, ".", "outputs/h3.mp4", ffmpeg, ffprobe)
 	return []string{"--config", configPath}
 }
 
@@ -699,8 +746,8 @@ func BuildInteractiveCommands(p RenderParams, inputs, outputs string) []string {
 	/* A resident REPL carries config state between renders, so every knob
 	 * that has a REPL command is set explicitly on every render — never
 	 * rely on the launch config or a previous render's values. (The
-	 * use-slower-* debug toggles have no REPL commands; they stay
-	 * launch-config-only by design.) */
+	 * use-int8-* route toggles and dev-* knobs have no REPL commands;
+	 * they stay launch-config-only by design.) */
 	commands = append(commands,
 		"!text-enc "+p.TextEncSize,
 		"!f16-dit "+onOff(p.UseF16Dit),

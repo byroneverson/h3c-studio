@@ -53,7 +53,7 @@ func TestSnapFrames(t *testing.T) {
 func validParams() RenderParams {
 	p := RenderParams{
 		Session: "s", Prompt: "a shot", Width: 512, Height: 512, Frames: 22, Steps: 4, Layers: 50, Reuse: 1,
-		Seed: 7, Mode: "text", Env: map[string]string{"H3_ZERO_COPY_WEIGHTS": "0"},
+		Seed: 7, Mode: "text", DevZeroCopyWeights: "0",
 	}
 	p.normalize()
 	return p
@@ -102,7 +102,13 @@ func TestValidate(t *testing.T) {
 		{"steps", func(p *RenderParams) { p.Steps = 1 }, caps, "Steps"},
 		{"core reuse high", func(p *RenderParams) { p.CoreReuse = 7 }, caps, "between 1 and 6"},
 		{"core reuse conflict", func(p *RenderParams) { p.CoreReuse, p.Reuse = 2, 2 }, caps, "cannot be combined"},
-		{"int8 bf16 mlp", func(p *RenderParams) { p.UseInt8RowFC2, p.UseSlowerBf16Mlp = true, true }, caps, "BF16 MLP"},
+		{"int8 bf16 mlp", func(p *RenderParams) {
+			off := false
+			p.UseInt8RowFC2, p.UseInt8Mlp = true, &off
+		}, caps, "BF16 MLP"},
+		{"dev zero copy", func(p *RenderParams) { p.DevZeroCopyWeights = "yes" }, caps, "dev_zero_copy_weights"},
+		{"dev prefetch range", func(p *RenderParams) { n := 9; p.DevQwenPrefetch = &n }, caps, "dev_qwen_prefetch"},
+		{"dev prefetch depth range", func(p *RenderParams) { n := 7; p.DevQwenPrefetchDepth = &n }, caps, "dev_qwen_prefetch_depth"},
 		{"text enc 8b missing", func(p *RenderParams) { p.TextEncSize = "8b" }, caps, "8b text encoder"},
 		{"text enc 4b missing", func(p *RenderParams) { p.TextEncSize = "4b" }, caps, "4b text encoder"},
 		{"lora count", func(p *RenderParams) {
@@ -182,7 +188,7 @@ func TestBuildOneShotArgs(t *testing.T) {
 	p.Loras = []Lora{{Path: "rel/turbo.safetensors", Strength: 0.7}}
 	p.LupLoras = []Lora{{Path: "/abs/hires.safetensors", Strength: 1}}
 	p.LupEnabled = true
-	got := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4")
+	got := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4", "", "")
 	if len(got) != 2 || got[0] != "--config" {
 		t.Fatalf("BuildOneShotArgs = %q, want [--config path]", got)
 	}
@@ -217,6 +223,50 @@ func TestBuildOneShotArgs(t *testing.T) {
 		cfg["lup-enabled"] != true || cfg["profile"] != true ||
 		cfg["show"] != true || cfg["preview-mode"] != "estimate" {
 		t.Fatalf("config toggles = %v", cfg)
+	}
+	// The dev knobs and the affirmative int8 keys: validParams carries
+	// dev-zero-copy-weights "0"; nil int8 pointers and unset dev
+	// tuners must be omitted entirely (engine defaults apply).
+	if cfg["dev-zero-copy-weights"] != "0" {
+		t.Errorf("dev-zero-copy-weights = %v", cfg["dev-zero-copy-weights"])
+	}
+	for _, key := range []string{
+		"use-int8-mlp", "use-int8-qkv", "use-int8-attention-out",
+		"use-int8-head-major-attention-out", "use-int8-fused-inputs",
+		"use-int8-fused-qkv-rope", "use-int8-vector-qkv-rms",
+		"use-int8-cached-scales", "use-int8-fc1-known-k",
+		"use-int8-128t-quantizer", "dev-qwen-prefetch",
+		"dev-qwen-prefetch-depth", "dev-ffmpeg", "dev-ffprobe",
+		"use-slower-bf16-mlp",
+	} {
+		if _, has := cfg[key]; has {
+			t.Errorf("config should omit %q: %v", key, cfg[key])
+		}
+	}
+	mlpOff := false
+	depth := 4
+	p.UseInt8Mlp = &mlpOff
+	p.DevQwenPrefetchDepth = &depth
+	got = BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4", "/usr/bin/ffmpeg", "/usr/bin/ffprobe")
+	data, err = os.ReadFile(got[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg = nil
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg["use-int8-mlp"] != false {
+		t.Errorf("use-int8-mlp = %v, want explicit false", cfg["use-int8-mlp"])
+	}
+	if number("dev-qwen-prefetch-depth") != 4 {
+		t.Errorf("dev-qwen-prefetch-depth = %v", cfg["dev-qwen-prefetch-depth"])
+	}
+	if cfg["dev-ffmpeg"] != "/usr/bin/ffmpeg" || cfg["dev-ffprobe"] != "/usr/bin/ffprobe" {
+		t.Errorf("tool passthrough = %v", cfg)
+	}
+	if _, has := cfg["use-int8-qkv"]; has {
+		t.Errorf("use-int8-qkv should stay omitted: %v", cfg)
 	}
 	refs, ok := cfg["references"].([]any)
 	if !ok || len(refs) != 4 {
@@ -255,7 +305,7 @@ func TestBuildOneShotArgs(t *testing.T) {
 	p.Mode, p.FirstFrame, p.LastFrame = "anchor", "f.png", "l.png"
 	p.Preview = &off
 	p.SSDStreaming, p.UseInt8RowFC2, p.CoreReuse = true, true, 4
-	got = BuildOneShotArgs(p, "/m", inputs, "/o.mp4")
+	got = BuildOneShotArgs(p, "/m", inputs, "/o.mp4", "", "")
 	data, err = os.ReadFile(got[1])
 	if err != nil {
 		t.Fatal(err)
@@ -353,7 +403,7 @@ func TestPreviewModePlumbing(t *testing.T) {
 		t.Errorf("interactive commands missing raw preview mode:\n%s", joined)
 	}
 	inputs := t.TempDir()
-	got := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4")
+	got := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4", "", "")
 	data, err := os.ReadFile(got[1])
 	if err != nil {
 		t.Fatal(err)
@@ -436,9 +486,9 @@ func contains(haystack []string, needle string) bool {
 
 func TestEnvFor(t *testing.T) {
 	p := validParams()
-	p.Env["PATH"] = "/evil"
+	p.Env = map[string]string{"PATH": "/evil", "H3_TEST_VAR": "1"}
 	env := envFor(p)
-	if contains(env, "PATH=/evil") || !contains(env, "H3_ZERO_COPY_WEIGHTS=0") || !contains(env, "KITTY_WINDOW_ID=1") {
+	if contains(env, "PATH=/evil") || !contains(env, "H3_TEST_VAR=1") || !contains(env, "KITTY_WINDOW_ID=1") {
 		t.Fatalf("envFor = %q", env)
 	}
 }

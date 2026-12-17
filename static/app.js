@@ -160,16 +160,16 @@ function params() {
     lup_start_offset: +$("lup_start_offset").value,
     reference_image_size: $("reference_image_size").checked,
     use_reference_rope: $("use_reference_rope").checked,
-    use_slower_bf16_mlp: $("use_slower_bf16_mlp").checked,
-    use_slower_bf16_qkv: $("use_slower_bf16_qkv").checked,
-    use_slower_bf16_attention_output: $("use_slower_bf16_attention_output").checked,
-    use_slower_row_major_attention_output: $("use_slower_row_major_attention_output").checked,
-    use_slower_unfused_int8_inputs: $("use_slower_unfused_int8_inputs").checked,
-    use_slower_unfused_qkv_rope: $("use_slower_unfused_qkv_rope").checked,
-    use_slower_scalar_qkv_rms: $("use_slower_scalar_qkv_rms").checked,
-    use_slower_uncached_int8_scales: $("use_slower_uncached_int8_scales").checked,
-    use_slower_dynamic_fc1_k: $("use_slower_dynamic_fc1_k").checked,
-    use_slower_grouped_quantizer: $("use_slower_grouped_quantizer").checked,
+    use_int8_mlp: $("use_int8_mlp").checked,
+    use_int8_qkv: $("use_int8_qkv").checked,
+    use_int8_attention_out: $("use_int8_attention_out").checked,
+    use_int8_head_major_attention_out: $("use_int8_head_major_attention_out").checked,
+    use_int8_fused_inputs: $("use_int8_fused_inputs").checked,
+    use_int8_fused_qkv_rope: $("use_int8_fused_qkv_rope").checked,
+    use_int8_vector_qkv_rms: $("use_int8_vector_qkv_rms").checked,
+    use_int8_cached_scales: $("use_int8_cached_scales").checked,
+    use_int8_fc1_known_k: $("use_int8_fc1_known_k").checked,
+    use_int8_128t_quantizer: $("use_int8_128t_quantizer").checked,
   };
   try {
     p.prompt = resolvePrompt(state.promptDoc, p.refs);
@@ -183,9 +183,9 @@ function params() {
     if (state.first) p.first_frame = state.first;
     if (state.last) p.last_frame = state.last;
   }
-  if ($("zeroCopy").checked) p.env.H3_ZERO_COPY_WEIGHTS = "0";
-  if ($("prefetchDepth").value) p.env.H3_QWEN_PREFETCH_DEPTH = $("prefetchDepth").value;
-  if ($("prefetchWorkers").value) p.env.H3_QWEN_PREFETCH = $("prefetchWorkers").value;
+  if ($("zeroCopy").checked) p.dev_zero_copy_weights = "0";
+  if ($("prefetchDepth").value) p.dev_qwen_prefetch_depth = +$("prefetchDepth").value;
+  if ($("prefetchWorkers").value) p.dev_qwen_prefetch = +$("prefetchWorkers").value;
   return p;
 }
 
@@ -234,9 +234,9 @@ function restore(p) {
   $("previewToggle").checked = p.preview !== false;
   $(p.previewAllFrames ? "previewModeAll" : "previewModeSingle").checked = true;
   $("preview_mode").value = p.preview_mode === "raw" ? "raw" : "estimate";
-  $("zeroCopy").checked = p.env ? p.env.H3_ZERO_COPY_WEIGHTS === "0" : true;
-  $("prefetchDepth").value = p.env?.H3_QWEN_PREFETCH_DEPTH || "";
-  $("prefetchWorkers").value = p.env?.H3_QWEN_PREFETCH || "";
+  $("zeroCopy").checked = p.dev_zero_copy_weights ? p.dev_zero_copy_weights === "0" : true;
+  $("prefetchDepth").value = p.dev_qwen_prefetch_depth ?? "";
+  $("prefetchWorkers").value = p.dev_qwen_prefetch ?? "";
   $("text_enc_size").value = p.text_enc_size ?? "32b";
   state.loras = Array.isArray(p.loras) && p.loras.length ? p.loras : [];
   $("use_f16_dit").checked = !!p.use_f16_dit;
@@ -248,16 +248,16 @@ function restore(p) {
   $("lup_start_offset").value = p.lup_start_offset ?? 0.5;
   $("reference_image_size").checked = !!p.reference_image_size;
   $("use_reference_rope").checked = !!p.use_reference_rope;
-  $("use_slower_bf16_mlp").checked = !!p.use_slower_bf16_mlp;
-  $("use_slower_bf16_qkv").checked = !!p.use_slower_bf16_qkv;
-  $("use_slower_bf16_attention_output").checked = !!p.use_slower_bf16_attention_output;
-  $("use_slower_row_major_attention_output").checked = !!p.use_slower_row_major_attention_output;
-  $("use_slower_unfused_int8_inputs").checked = !!p.use_slower_unfused_int8_inputs;
-  $("use_slower_unfused_qkv_rope").checked = !!p.use_slower_unfused_qkv_rope;
-  $("use_slower_scalar_qkv_rms").checked = !!p.use_slower_scalar_qkv_rms;
-  $("use_slower_uncached_int8_scales").checked = !!p.use_slower_uncached_int8_scales;
-  $("use_slower_dynamic_fc1_k").checked = !!p.use_slower_dynamic_fc1_k;
-  $("use_slower_grouped_quantizer").checked = !!p.use_slower_grouped_quantizer;
+  $("use_int8_mlp").checked = p.use_int8_mlp ?? true;
+  $("use_int8_qkv").checked = p.use_int8_qkv ?? true;
+  $("use_int8_attention_out").checked = p.use_int8_attention_out ?? true;
+  $("use_int8_head_major_attention_out").checked = p.use_int8_head_major_attention_out ?? true;
+  $("use_int8_fused_inputs").checked = p.use_int8_fused_inputs ?? true;
+  $("use_int8_fused_qkv_rope").checked = p.use_int8_fused_qkv_rope ?? true;
+  $("use_int8_vector_qkv_rms").checked = p.use_int8_vector_qkv_rms ?? true;
+  $("use_int8_cached_scales").checked = p.use_int8_cached_scales ?? true;
+  $("use_int8_fc1_known_k").checked = p.use_int8_fc1_known_k ?? true;
+  $("use_int8_128t_quantizer").checked = p.use_int8_128t_quantizer ?? true;
   const refs = Array.isArray(ui.refs) ? ui.refs : Array.isArray(p.refs) ? p.refs : [];
   state.refs = refs.map((ref, i) => ({
     id: ref.id || `${Date.now()}-${i}`, name: ref.name, kind: ref.kind,
@@ -292,7 +292,7 @@ function localErrors(p) {
   }
   /* Engine hard errors (h3_valid_config / DiT prepare) — mirror the
    * server-side Validate so the form catches them before submission. */
-  if (p.use_int8_row_fc2 && p.use_slower_bf16_mlp) {
+  if (p.use_int8_row_fc2 && p.use_int8_mlp === false) {
     e.push("int8 row FC2 cannot be combined with the BF16 MLP.");
   }
   if (p.ssd_streaming && p.use_int8_row_fc2) {
@@ -1131,9 +1131,9 @@ function bindForm() {
     "zeroCopy", "prefetchDepth", "prefetchWorkers", "previewModeSingle", "previewModeAll",
     "preview_mode", "text_enc_size", "use_f16_dit",
     "lup_enabled", "lup_scale", "lup_denoise", "lup_steps", "lup_shift", "lup_start_offset",
-    "reference_image_size", "use_reference_rope", "use_slower_bf16_mlp", "use_slower_bf16_qkv", "use_slower_bf16_attention_output",
-    "use_slower_row_major_attention_output", "use_slower_unfused_int8_inputs", "use_slower_unfused_qkv_rope",
-    "use_slower_scalar_qkv_rms", "use_slower_uncached_int8_scales", "use_slower_dynamic_fc1_k", "use_slower_grouped_quantizer"]
+    "reference_image_size", "use_reference_rope", "use_int8_mlp", "use_int8_qkv", "use_int8_attention_out",
+    "use_int8_head_major_attention_out", "use_int8_fused_inputs", "use_int8_fused_qkv_rope",
+    "use_int8_vector_qkv_rms", "use_int8_cached_scales", "use_int8_fc1_known_k", "use_int8_128t_quantizer"]
     .forEach((id) => $(id).addEventListener("input", sync));
   $("sparse").addEventListener("input", () => { syncSparseVisibility(); sync(); });
   $("previewToggle").addEventListener("input", () => { syncPreviewModeEnabled(); sync(); });

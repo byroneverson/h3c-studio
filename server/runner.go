@@ -422,7 +422,7 @@ func (r *Runner) runOneShot(job *Job) {
 	}
 	defer os.RemoveAll(work)
 	out := filepath.Join(work, "take.mp4")
-	args := BuildOneShotArgs(p, r.cfg.Model(), inputs, out)
+	args := BuildOneShotArgs(p, r.cfg.Model(), inputs, out, r.cfg.FFmpeg, r.cfg.FFprobe)
 	env := envFor(p)
 	h3 := r.cfg.H3()
 	job.set(func(j *Job) {
@@ -684,7 +684,8 @@ func (r *Runner) LoadInteractive(p RenderParams) error {
 // BuildInteractiveCommands sets every REPL-addressable knob on every render
 // (and re-points !output); nothing here needs to restart on a parameter
 // change. The launch config (written from the first render's params) only
-// seeds knobs that have no REPL commands — the use-slower-* debug toggles.
+// seeds knobs that have no REPL commands — the use-int8-* route toggles
+// and dev-* knobs.
 func (r *Runner) ensureInteractive(p RenderParams) error {
 	r.imu.Lock()
 	if r.inter != nil && r.inter.alive() {
@@ -701,7 +702,7 @@ func (r *Runner) ensureInteractive(p RenderParams) error {
 	if err != nil {
 		return err
 	}
-	args := BuildInteractiveLaunchArgs(p, r.cfg.Model())
+	args := BuildInteractiveLaunchArgs(p, r.cfg.Model(), r.cfg.FFmpeg, r.cfg.FFprobe)
 	cmd := exec.Command(r.cfg.H3(), args...)
 	cmd.Dir = r.cfg.Workdir()
 	// Claim a Kitty terminal regardless of this render's preview setting, so

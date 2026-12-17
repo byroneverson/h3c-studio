@@ -58,6 +58,15 @@ func renderWork(p RenderParams) float64 {
 	return float64(w) * float64(h) * float64(p.Frames) * float64(p.Steps) * float64(p.Layers) / 50
 }
 
+// sameBool compares optional booleans nil-safely: nil means "engine
+// default", so two unset values are equal and a set one is not.
+func sameBool(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
+}
+
 func sameWorkload(a, b RenderParams) bool {
 	return a.Width == b.Width &&
 		a.Height == b.Height &&
@@ -81,16 +90,16 @@ func sameWorkload(a, b RenderParams) bool {
 		a.LupStartOffset == b.LupStartOffset &&
 		a.ReferenceImageSize == b.ReferenceImageSize &&
 		a.UseReferenceRope == b.UseReferenceRope &&
-		a.UseSlowerBf16Mlp == b.UseSlowerBf16Mlp &&
-		a.UseSlowerBf16Qkv == b.UseSlowerBf16Qkv &&
-		a.UseSlowerBf16AttentionOutput == b.UseSlowerBf16AttentionOutput &&
-		a.UseSlowerRowMajorAttention == b.UseSlowerRowMajorAttention &&
-		a.UseSlowerUnfusedInt8Inputs == b.UseSlowerUnfusedInt8Inputs &&
-		a.UseSlowerUnfusedQkvRope == b.UseSlowerUnfusedQkvRope &&
-		a.UseSlowerScalarQkvRms == b.UseSlowerScalarQkvRms &&
-		a.UseSlowerUncachedInt8Scales == b.UseSlowerUncachedInt8Scales &&
-		a.UseSlowerDynamicFc1K == b.UseSlowerDynamicFc1K &&
-		a.UseSlowerGroupedQuantizer == b.UseSlowerGroupedQuantizer &&
+		sameBool(a.UseInt8Mlp, b.UseInt8Mlp) &&
+		sameBool(a.UseInt8Qkv, b.UseInt8Qkv) &&
+		sameBool(a.UseInt8AttentionOut, b.UseInt8AttentionOut) &&
+		sameBool(a.UseInt8HeadMajorAttentionOut, b.UseInt8HeadMajorAttentionOut) &&
+		sameBool(a.UseInt8FusedInputs, b.UseInt8FusedInputs) &&
+		sameBool(a.UseInt8FusedQkvRope, b.UseInt8FusedQkvRope) &&
+		sameBool(a.UseInt8VectorQkvRms, b.UseInt8VectorQkvRms) &&
+		sameBool(a.UseInt8CachedScales, b.UseInt8CachedScales) &&
+		sameBool(a.UseInt8Fc1KnownK, b.UseInt8Fc1KnownK) &&
+		sameBool(a.UseInt8128tQuantizer, b.UseInt8128tQuantizer) &&
 		a.Mode == b.Mode &&
 		a.PreviewOn() == b.PreviewOn() &&
 		a.PreviewMode == b.PreviewMode
