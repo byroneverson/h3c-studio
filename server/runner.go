@@ -169,13 +169,14 @@ type Runner struct {
 	events *Broker
 	logs   *LogSink
 
-	mu      sync.Mutex
-	cond    *sync.Cond
-	jobs    map[string]*Job
-	order   []string
-	pending []string
-	current *Job
-	proc    *exec.Cmd
+	mu       sync.Mutex
+	cond     *sync.Cond
+	jobs     map[string]*Job
+	order    []string
+	pending  []string
+	current  *Job
+	proc     *exec.Cmd
+	stopping bool
 
 	// imu guards the interactive fields. It is only ever held briefly —
 	// never while waiting on h3 — so status checks never block on a render.
@@ -321,8 +322,12 @@ func (r *Runner) Busy() bool {
 func (r *Runner) loop() {
 	for {
 		r.mu.Lock()
-		for len(r.pending) == 0 {
+		for len(r.pending) == 0 && !r.stopping {
 			r.cond.Wait()
+		}
+		if r.stopping {
+			r.mu.Unlock()
+			return
 		}
 		id := r.pending[0]
 		r.pending = r.pending[1:]
@@ -970,11 +975,30 @@ func (r *Runner) StopInteractive() {
 	}
 }
 
-// Shutdown stops everything the runner started.
+// Shutdown stops everything the runner started: queued jobs are
+// cancelled (the loop exits instead of starting the next one), the
+// running render is killed, interactive h3.c is quit, the shell
+// terminal is killed and the log sink closed. Called from main's
+// signal path — `h3studio shutdown` triggers the same route.
 func (r *Runner) Shutdown() {
 	r.mu.Lock()
+	r.stopping = true
+	r.cond.Broadcast() // wake the loop so it exits instead of starting the next job
+	pending := append([]string{}, r.pending...)
+	r.pending = nil
+	cancelling := make([]*Job, 0, len(pending))
+	for _, id := range pending {
+		if job := r.jobs[id]; job != nil {
+			cancelling = append(cancelling, job)
+		}
+	}
 	proc := r.proc
 	r.mu.Unlock()
+	for _, job := range cancelling {
+		job.set(func(j *Job) { j.State = "cancelled"; j.Finished = nowSeconds() })
+		r.events.Emit("job", job.Summary(false))
+	}
+	r.emitQueue()
 	if proc != nil {
 		stopProcess(proc)
 	}

@@ -234,6 +234,20 @@ left pane. Interactive h3.c starts when you click **Load h3.c** or send the
 first interactive render, so starting the studio itself never loads the model.
 **⌘/Ctrl+Enter** renders from anywhere; **⇧⌘/Ctrl+Enter** queues three seeds.
 
+### Stopping the studio
+
+`h3studio shutdown` ends a running server: it cancels queued renders, kills
+the one in flight, unloads interactive h3.c, kills the `$` shell terminal,
+removes the OpenTunnel route (when remote access is on) and exits. It finds
+the server through `sessions/studio.pid`, verifies the process identity
+before signalling — a recycled pid is never touched — and waits, escalating
+to SIGKILL only if the server is wedged. Pass `--root` when the server was
+started with a non-default root.
+
+Ctrl+C / SIGTERM in the server's own terminal does the same. While a server
+is running, starting a second one on the same root is refused (its pid file
+would be clobbered and its port taken anyway).
+
 ### Run from VS Code
 
 `.vscode/launch.json` ships ready-made configurations for the Go extension's
@@ -268,7 +282,10 @@ brew install anomalyco/tap/opentunnel   # or: curl -fsSL https://opentunnel.xyz/
 
 If the CLI isn't installed (or can't reach the relay), the server warns and
 continues with local access only. The CLI keeps its own background service, so
-the tunnel outlives studio restarts.
+the tunnel outlives studio restarts. `h3studio shutdown` removes the route
+when the server stops, so the public URL never points at a dead port; turning
+remote access off (`-remote=false`) removes it too. The CLI's background
+service itself stays up — `opentunnel down` stops it entirely.
 
 The startup banner prints the public URL plus a pairing link built from it —
 open that on the remote device to sign in. Traffic is end-to-end encrypted by
@@ -457,7 +474,9 @@ browser tabs can work in different sessions at once. New, duplicate and delete
 live in the **⋯** menu next to the session switcher. The server's own state
 lives there too: `sessions/h3.json` and `sessions/model.json` remember the
 binary and checkpoint paths, `sessions/auth.json` (mode 0600) holds the server
-password, and `sessions/remote.json` remembers the remote-access consent.
+password, `sessions/remote.json` remembers the remote-access consent (and the
+current tunnel route), and `sessions/studio.pid` records the running server
+for `h3studio shutdown`.
 
 ## Notes for an external drive
 

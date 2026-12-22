@@ -36,25 +36,68 @@ const tunnelCommandTimeout = 90 * time.Second
 var ErrTunnelCLIMissing = errors.New("opentunnel CLI not found on PATH (install: brew install anomalyco/tap/opentunnel)")
 
 // EnsureTunnelRoute adds (or updates) the route forwarding 127.0.0.1:port
-// to a public OpenTunnel URL and returns that URL. The route name is
-// random (never a readable name): route names are the only secret in
-// route URLs.
-func EnsureTunnelRoute(port int) (string, error) {
+// to a public OpenTunnel URL and returns the URL and the route name. The
+// route name is random (never a readable name): route names are the only
+// secret in route URLs. The name is remembered (RemoteState.Route) so
+// shutdown can remove the route — a stopped studio should not leave a
+// public URL forwarding to a dead port.
+func EnsureTunnelRoute(port int) (url, route string, err error) {
 	bin, err := exec.LookPath("opentunnel")
 	if err != nil {
-		return "", ErrTunnelCLIMissing
+		return "", "", ErrTunnelCLIMissing
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), tunnelCommandTimeout)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, bin, "route", "add", fmt.Sprintf("127.0.0.1:%d", port)).CombinedOutput()
 	if err != nil {
-		return "", fmt.Errorf("opentunnel route add: %w (%s)", err, strings.TrimSpace(string(out)))
+		return "", "", fmt.Errorf("opentunnel route add: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
-	url := ParseTunnelURL(string(out))
+	url = ParseTunnelURL(string(out))
 	if url == "" {
-		return "", fmt.Errorf("opentunnel route add printed no public URL (%s)", strings.TrimSpace(string(out)))
+		return "", "", fmt.Errorf("opentunnel route add printed no public URL (%s)", strings.TrimSpace(string(out)))
 	}
-	return url, nil
+	return url, ParseRouteName(string(out), url), nil
+}
+
+// ParseRouteName extracts the route name from `opentunnel route add`
+// output (the CLI confirms with a line like "Added route <name> →
+// 127.0.0.1:3000"). Falls back to the first label of the public URL —
+// a random route name is exactly that — and to "" on garbage.
+func ParseRouteName(out, url string) string {
+	fields := strings.Fields(out)
+	for i, f := range fields {
+		if f == "route" && i+1 < len(fields) {
+			name := strings.Trim(fields[i+1], "\"'")
+			if name != "" && name != "add" && name != "remove" && !strings.Contains(name, "://") {
+				return name
+			}
+		}
+	}
+	if host := TunnelHost(url); host != "" {
+		return strings.SplitN(host, ".", 2)[0]
+	}
+	return ""
+}
+
+// RemoveTunnelRoute removes a route by name. Best effort by contract:
+// callers treat ErrTunnelCLIMissing and "already gone" alike — a route
+// that cannot be removed without the CLI cannot be reached through it
+// either.
+func RemoveTunnelRoute(name string) error {
+	if name == "" {
+		return errors.New("empty route name")
+	}
+	bin, err := exec.LookPath("opentunnel")
+	if err != nil {
+		return ErrTunnelCLIMissing
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "route", "remove", name).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("opentunnel route remove %s: %w (%s)", name, err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // ParseTunnelURL extracts the public https URL from `opentunnel route
@@ -104,10 +147,14 @@ func TunnelHost(rawURL string) string {
 // RemoteState is the persisted remote-access setting (sessions/remote.json).
 // `accepted` remembers the one-time internet-exposure consent the way
 // OpenCode does: once given, later runs skip the prompt even after
-// remote access has been turned off and back on.
+// remote access has been turned off and back on. `route` is the name of
+// the route the last successful start created — the record of "a public
+// route may still exist", used by shutdown and by `-remote=false` to
+// tear it down.
 type RemoteState struct {
 	Enabled  bool
 	Accepted bool
+	Route    string
 }
 
 // LoadRemote reads the persisted remote setting (missing → disabled).
@@ -115,11 +162,12 @@ func LoadRemote(sessions string) RemoteState {
 	data := readJSONObject(filepath.Join(sessions, "remote.json"))
 	enabled, _ := data["enabled"].(bool)
 	accepted, _ := data["accepted"].(bool)
-	return RemoteState{Enabled: enabled, Accepted: accepted}
+	route, _ := data["route"].(string)
+	return RemoteState{Enabled: enabled, Accepted: accepted, Route: route}
 }
 
 // SaveRemote persists the remote setting.
 func SaveRemote(sessions string, state RemoteState) error {
 	return writeJSONAtomic(filepath.Join(sessions, "remote.json"),
-		map[string]any{"enabled": state.Enabled, "accepted": state.Accepted})
+		map[string]any{"enabled": state.Enabled, "accepted": state.Accepted, "route": state.Route})
 }

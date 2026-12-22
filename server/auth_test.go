@@ -283,6 +283,46 @@ func TestParseTunnelURL(t *testing.T) {
 	}
 }
 
+func TestParseRouteName(t *testing.T) {
+	url := "https://21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz"
+	cases := []struct{ out, publicURL, want string }{
+		{"Added route 21992cc9713e5fc5 → 127.0.0.1:3000\n" + url, url, "21992cc9713e5fc5"},
+		// A "route add" command echo must not be mistaken for a name;
+		// the URL's first label is the fallback.
+		{"running: route add 127.0.0.1:8710\ndone\nhttps://abc123.def.opentunnel.xyz",
+			"https://abc123.def.opentunnel.xyz", "abc123"},
+		{"Added route \"xyz789\" → 127.0.0.1:3000", "", "xyz789"},
+		{"something", "https://only.example.com", "only"},
+		{"", "", ""},
+	}
+	for _, c := range cases {
+		if got := ParseRouteName(c.out, c.publicURL); got != c.want {
+			t.Errorf("ParseRouteName(%q, %q) = %q, want %q", c.out, c.publicURL, got, c.want)
+		}
+	}
+}
+
+func TestRemoteStateRouteRoundTrip(t *testing.T) {
+	sessions := t.TempDir()
+	state := LoadRemote(sessions)
+	if state.Route != "" {
+		t.Errorf("LoadRemote on a missing file: Route = %q, want empty", state.Route)
+	}
+	if err := SaveRemote(sessions, RemoteState{Enabled: true, Accepted: true, Route: "abc123"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadRemote(sessions); got != (RemoteState{Enabled: true, Accepted: true, Route: "abc123"}) {
+		t.Errorf("LoadRemote = %+v, want the route preserved", got)
+	}
+	// Clearing the route (route removed at shutdown) must persist.
+	if err := SaveRemote(sessions, RemoteState{Enabled: true, Accepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadRemote(sessions); got.Route != "" {
+		t.Errorf("LoadRemote after clearing = %q, want empty", got.Route)
+	}
+}
+
 func TestTunnelHost(t *testing.T) {
 	cases := map[string]string{
 		"https://21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz": "21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz",
