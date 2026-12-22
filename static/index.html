@@ -214,7 +214,6 @@
         <div class="cmd">
           <button type="button" id="add-lora-btn">Add +</button>
         </div>
-        <p class="hint">Add + browses this machine for a .safetensors file or a folder of safetensors shards — LoRAs are used in place, nothing is copied. Each row shows just the name; hover it for the full path. Strength scales the merge — 0 skips the LoRA. Tested with minimax_h3_turbo_v4_step600.safetensors, which pairs with ~8-step renders.</p>
       </div>
 
       <div class="block">
@@ -225,7 +224,7 @@
         <div class="cmd">
           <button type="button" id="add-lup-lora-btn">Add +</button>
         </div>
-        <p class="hint">A separate LoRA set applied after the latent upscale transition — only used when the latent upscaler is enabled. Same shape as LoRAs; when identical to the LoRA set above, the engine reuses the resident merged weights.</p>
+        <p class="hint">Applied after the latent upscale — only when the upscaler is enabled.</p>
       </div>
 
       <template id="lora-row-template">
