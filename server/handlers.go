@@ -446,7 +446,7 @@ func loraPathErrors(cfg *Config, p RenderParams) []string {
 		}
 	}
 	check("LoRA", p.Loras)
-	check("lup LoRA", p.LupLoras)
+	check("Latent upscaler LoRA", p.LupLoras)
 	return errs
 }
 

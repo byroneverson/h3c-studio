@@ -193,6 +193,16 @@
       </div>
 
       <div class="block">
+        <h2>LoRAs</h2>
+        <div id="lora-container">
+          <!-- Dynamic rows will be injected here -->
+        </div>
+        <div class="cmd">
+          <button type="button" id="add-lora-btn">Add +</button>
+        </div>
+      </div>
+
+      <div class="block">
         <h2>Latent Upscaler</h2>
         <label class="check"><input type="checkbox" id="lup_enabled"> Enable latent upscaler</label>
         <div class="fields">
@@ -204,27 +214,13 @@
           <label>Start Offset<input type="number" id="lup_start_offset" step="0.05" min="0" max="0.95" value="0.5"></label>
           <label>Sigma Shift<input type="number" id="lup_shift" step="1" min="1" max="64" value="6"></label>
         </div>
-      </div>
-
-      <div class="block">
-        <h2>LoRAs</h2>
-        <div id="lora-container">
-          <!-- Dynamic rows will be injected here -->
-        </div>
-        <div class="cmd">
-          <button type="button" id="add-lora-btn">Add +</button>
-        </div>
-      </div>
-
-      <div class="block">
-        <h2>lup LoRAs</h2>
+        <h3 class="blocksub">Latent upscaler LoRAs</h3>
         <div id="lupLora-container">
           <!-- Dynamic rows will be injected here -->
         </div>
         <div class="cmd">
           <button type="button" id="add-lup-lora-btn">Add +</button>
         </div>
-        <p class="hint">Applied after the latent upscale — only when the upscaler is enabled.</p>
       </div>
 
       <template id="lora-row-template">

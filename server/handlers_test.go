@@ -186,8 +186,8 @@ func TestLoraPathValidation(t *testing.T) {
 		t.Errorf("empty path errors = %v", errs)
 	}
 	if errs := command(`"lup_loras":[{"path":"missing.safetensors"}]`); len(errs) != 1 ||
-		!strings.Contains(errs[0], "lup LoRA 1") {
-		t.Errorf("lup lora errors = %v", errs)
+		!strings.Contains(errs[0], "Latent upscaler LoRA 1") {
+		t.Errorf("latent upscaler lora errors = %v", errs)
 	}
 }
 

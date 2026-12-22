@@ -179,6 +179,7 @@ details.block > *:not(summary) { margin-top: 12px; }
 .blockhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 11px; }
 .fpsbadge { padding: 3px 7px; border: 1px solid var(--line-hi); border-radius: 999px; color: var(--amber); font: 400 10px var(--mono); }
 .block > h2 { margin-bottom: 11px; }
+.blocksub { margin: 18px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--ink-2); }
 .hint { margin: 8px 0 0; font-size: 11px; color: var(--ink-3); line-height: 1.5; }
 .hint[hidden], .warn[hidden], .errors[hidden] { display: none; }
 .prompt-editor { min-height: 154px; max-height: 340px; overflow-y: auto; margin-bottom: 10px; padding: 10px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r); font: 400 12px/1.7 var(--mono); white-space: pre-wrap; outline: none; transition: border-color .16s, box-shadow .16s; }

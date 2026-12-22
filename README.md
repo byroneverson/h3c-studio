@@ -344,9 +344,10 @@ directory of safetensors shards, or paste a path (absolute or starting with
 h3 as-is and validated before launch. Each row shows just the name (the file
 without its extension, or the folder name — hover for the full path) with a
 strength slider (0–2, synced with a number field; 0 skips the LoRA). The
-**lup LoRAs** section is a second set applied after the latent upscale
-transition (used when the latent upscaler is enabled); when it matches the
-main set, the engine reuses the resident merged weights. Strengths flow
+**Latent upscaler LoRAs** subsection (inside Latent Upscaler) is a second
+set applied after the latent upscale transition (used when the latent
+upscaler is enabled); when it matches the main set, the engine reuses the
+resident merged weights. Strengths flow
 through to both render routes — the one-shot JSON config (`loras` /
 `lup-loras`) and the interactive REPL (`!lora-add`, `!lup-lora-add`).
 

@@ -119,7 +119,7 @@ func TestValidate(t *testing.T) {
 		}, caps, "At most 8 LoRAs"},
 		{"lup lora count", func(p *RenderParams) {
 			p.LupLoras = make([]Lora, 9)
-		}, caps, "At most 8 lup LoRAs"},
+		}, caps, "At most 8 latent upscaler LoRAs"},
 		{"lora strength", func(p *RenderParams) {
 			p.Loras = []Lora{{Path: "a.safetensors", Strength: -0.5}}
 		}, caps, "negative strength"},

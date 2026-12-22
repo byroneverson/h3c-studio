@@ -304,12 +304,12 @@ function localErrors(p) {
     e.push("Core reuse and denoiser reuse cannot be combined.");
   }
   if ((p.loras || []).length > 8) e.push("At most 8 LoRAs.");
-  if ((p.lup_loras || []).length > 8) e.push("At most 8 lup LoRAs.");
+  if ((p.lup_loras || []).length > 8) e.push("At most 8 latent upscaler LoRAs.");
   (p.loras || []).forEach((lora, i) => {
     if (lora.strength < 0) e.push(`LoRA ${i + 1} has a negative strength.`);
   });
   (p.lup_loras || []).forEach((lora, i) => {
-    if (lora.strength < 0) e.push(`lup LoRA ${i + 1} has a negative strength.`);
+    if (lora.strength < 0) e.push(`Latent upscaler LoRA ${i + 1} has a negative strength.`);
   });
   return e;
 }

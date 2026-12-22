@@ -378,7 +378,7 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 		add("At most 8 LoRAs.")
 	}
 	if len(p.LupLoras) > 8 {
-		add("At most 8 lup LoRAs.")
+		add("At most 8 latent upscaler LoRAs.")
 	}
 	for i, lora := range p.Loras {
 		if lora.Strength < 0 {
@@ -387,7 +387,7 @@ func (p RenderParams) Validate(caps ModelCaps, exists func(string) bool) []strin
 	}
 	for i, lora := range p.LupLoras {
 		if lora.Strength < 0 {
-			add("lup LoRA %d has a negative strength.", i+1)
+			add("Latent upscaler LoRA %d has a negative strength.", i+1)
 		}
 	}
 	switch p.PreviewMode {
