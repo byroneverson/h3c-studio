@@ -23,6 +23,7 @@ type Options struct {
 	Dev          bool
 	AllowShell   bool
 	AllowedHosts []string // extra Host header names accepted besides IP literals and localhost
+	Password     string   // server password; empty disables auth (see auth.go)
 	Static       fs.FS
 }
 
@@ -38,6 +39,7 @@ type Config struct {
 	Dev          bool
 	AllowShell   bool
 	allowedHosts map[string]bool
+	auth         *Auth
 	Static       fs.FS
 
 	FFmpeg  string
@@ -76,6 +78,7 @@ func NewConfig(opts Options) (*Config, error) {
 		Dev:          opts.Dev,
 		AllowShell:   opts.AllowShell,
 		allowedHosts: map[string]bool{"localhost": true},
+		auth:         NewAuth(opts.Password),
 		Static:       opts.Static,
 		FFmpeg:       toolPath("H3_FFMPEG", "ffmpeg"),
 		FFprobe:      toolPath("H3_FFPROBE", "ffprobe"),
@@ -299,6 +302,19 @@ func (c *Config) hostAllowed(hostport string) bool {
 	}
 	return c.allowedHosts[host]
 }
+
+// AllowHost adds a Host header name to the accepted set. Used at startup
+// to admit an OpenTunnel route hostname before the server begins
+// listening; not safe to call while requests are being served.
+func (c *Config) AllowHost(name string) {
+	if name = strings.ToLower(strings.TrimSpace(name)); name != "" {
+		c.allowedHosts[name] = true
+	}
+}
+
+// Auth returns the server's auth state (never nil; Enabled() reports
+// whether a password is set).
+func (c *Config) Auth() *Auth { return c.auth }
 
 func (c *Config) Addr() string { return net.JoinHostPort(c.Host, strconv.Itoa(c.Port)) }
 

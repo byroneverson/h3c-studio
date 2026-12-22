@@ -207,19 +207,27 @@ variable always wins over the remembered value.
 For front-end work, add `--dev` to serve `static/` from disk without caching —
 edit a file and refresh the browser.
 
-**There is no authentication** — see [Security](#security) before binding to
-anything other than `127.0.0.1`.
+**The server is password-protected.** A password is generated on first run and
+remembered in `sessions/auth.json`; the startup banner prints a one-time pairing
+link (`/auth/connect/<code>`, expires in 5 minutes) that signs your browser in
+with a session cookie lasting 400 days. See [Remote access](#remote-access) for
+reaching the studio from another device.
 
 | Flag | Default | Description |
 | --- | --- | --- |
 | `--h3` | `$H3STUDIO_H3`, else last used | Path to the built `h3` binary. |
 | `--model` | `$H3STUDIO_MODEL`, else last used | Path to the MiniMax-H3 checkpoint directory. |
-| `--host` | `127.0.0.1` | Bind address. A warning is printed for anything but loopback. |
+| `--host` | `127.0.0.1` | Bind address. When the server has no password set, a warning is printed for anything but loopback. |
 | `--port` | `8710` | Bind port. |
 | `--dev` | `false` | Serve `static/` from disk with `Cache-Control: no-store`. |
 | `--allow-shell` | `false` | Enable the `$` shell terminal and changing the h3 binary from the browser. |
 | `--allow-host` | *(none)* | Extra `Host` names to accept (comma-separated). IP addresses and `localhost` are always accepted. |
 | `--root` | next to the binary, or the current directory | Directory holding `sessions/`. |
+| `-remote` | `false` | Expose the server through an [OpenTunnel](https://opentunnel.xyz) route (asks once for consent; remembers the answer; `-remote=false` turns it off). |
+| `-yes` | `false` | Accept the internet-exposure prompt without a terminal (required for `-remote` when non-interactive). |
+
+The password can be fixed for a run with `H3STUDIO_PASSWORD=...`; setting it
+signs every existing session out.
 
 Choose **One-shot** or **Interactive** in the render bar at the bottom of the
 left pane. Interactive h3.c starts when you click **Load h3.c** or send the
@@ -236,12 +244,37 @@ Run & Debug panel (`Cmd+Shift+D`, pick one, `F5`):
 | **h3 studio (dev - static from disk)** | Runs from source with `--dev` on `127.0.0.1:8710` — the everyday development config. |
 | **h3 studio (custom paths)** | Same, but prompts for the `--h3` and `--model` paths. |
 | **h3 studio (debug - source)** | Runs from source with the embedded UI, for stepping through the server. |
-| **h3 studio (LAN - 0.0.0.0, no auth)** | Binds to all interfaces and prompts for the host name other machines use — see [Security](#security). |
+| **h3 studio (LAN - 0.0.0.0)** | Binds to all interfaces and prompts for the host name other machines use; the server is password-protected — see [Security](#security). |
 | **h3 studio (dist build)** | Builds and runs `dist/h3studio` under the debugger. |
 
 All but "custom paths" have `--model` hardcoded to a sample path — edit it in
 `.vscode/launch.json`, or use "custom paths". `.vscode/tasks.json` adds
 **build: h3studio (dist)**, **test: go (race)** and **test: canvas.js (node)**.
+
+### Remote access
+
+To reach the studio from another device, add `-remote`. The studio stays bound
+to its local address; an [OpenTunnel](https://opentunnel.xyz) route forwards a
+public `https://<route>.<id>.opentunnel.xyz` URL to it. The first time you do
+this you are asked to confirm the internet exposure; the answer is remembered,
+so later runs go straight to the tunnel (turn it off again with `-remote=false`;
+non-interactive runs need `-yes` alongside `-remote`).
+
+The tunnel is created by shelling out to the `opentunnel` CLI:
+
+```bash
+brew install anomalyco/tap/opentunnel   # or: curl -fsSL https://opentunnel.xyz/install | sh
+```
+
+If the CLI isn't installed (or can't reach the relay), the server warns and
+continues with local access only. The CLI keeps its own background service, so
+the tunnel outlives studio restarts.
+
+The startup banner prints the public URL plus a pairing link built from it —
+open that on the remote device to sign in. Traffic is end-to-end encrypted by
+the route, and access still requires the server password. Route names are the
+only secret in the URL, so keep them random (the CLI's default). A custom relay
+is honored for free: the CLI reads `OPENTUNNEL_API` from the environment.
 
 ## Features
 
@@ -421,7 +454,10 @@ Session bookkeeping lives one level up: the last active session is tracked in
 `sessions/last_session.json` and restored when the web UI starts (creating
 `session-1` if nothing exists yet). Every API call names its session, so two
 browser tabs can work in different sessions at once. New, duplicate and delete
-live in the **⋯** menu next to the session switcher.
+live in the **⋯** menu next to the session switcher. The server's own state
+lives there too: `sessions/h3.json` and `sessions/model.json` remember the
+binary and checkpoint paths, `sessions/auth.json` (mode 0600) holds the server
+password, and `sessions/remote.json` remembers the remote-access consent.
 
 ## Notes for an external drive
 
@@ -434,11 +470,18 @@ Defaults assume a 128 GiB machine; raising depth can help hide slow reads.
 
 ## Security
 
-h3 studio has no authentication, so it defends the one thing a local tool
-must: other websites and other machines driving it.
+h3 studio protects itself on two fronts: authentication (a server password,
+one-time pairing links, session cookies) and the request guard that keeps
+other websites and other machines out.
 
+- The server is password-protected by default: the password is generated on
+  first run and persisted to `sessions/auth.json` (mode 0600). Fix it for one
+  run with `H3STUDIO_PASSWORD`. Changing the password signs every session out.
+- Pairing links are one-time and expire in 5 minutes; session cookies are
+  HttpOnly, SameSite=Lax, and last 400 days.
 - It binds to `127.0.0.1` by default and prints a warning for any other
-  address. Anyone who can reach the port can run renders.
+  address. `-remote` additionally asks once before exposing the server to the
+  internet through an OpenTunnel route.
 - Requests whose `Host` header isn't an IP address, `localhost`, the `--host`
   name or an `--allow-host` name are refused, which blocks DNS rebinding.
 - State-changing requests must come from the studio's own origin and use a

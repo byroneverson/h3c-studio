@@ -32,10 +32,21 @@ func NewApp(cfg *Config, runner *Runner, events *Broker) *App {
 	return a
 }
 
-// ServeHTTP applies the request guard before routing.
+// ServeHTTP applies the request guard before routing, then the auth gate
+// (password/session — see auth.go) before the mux.
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if status, msg := a.guard(r); status != 0 {
 		writeJSON(w, status, map[string]any{"error": msg})
+		return
+	}
+	auth := a.cfg.Auth()
+	if auth.Enabled() && !authExempt(r.URL.Path) && !auth.Authenticated(r) {
+		if wantsHTMLPage(r) {
+			http.Redirect(w, r, authLoginPath, http.StatusFound)
+		} else {
+			w.Header().Set("WWW-Authenticate", `Basic realm="h3 studio"`)
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "authentication required; open the pairing link or sign in at " + authLoginPath})
+		}
 		return
 	}
 	a.mux.ServeHTTP(w, r)
@@ -63,6 +74,11 @@ func (a *App) guard(r *http.Request) (int, string) {
 		if r.Header.Get("X-Filename") == "" {
 			return http.StatusBadRequest, "X-Filename header is required"
 		}
+		return 0, ""
+	}
+	if r.URL.Path == authLoginPath {
+		// The login form posts urlencoded credentials from the same
+		// origin; the Origin check above is its CSRF protection.
 		return 0, ""
 	}
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -94,6 +110,12 @@ func (a *App) routes() {
 	m.HandleFunc("GET /api/timeline/browse", a.timelineBrowse)
 	m.HandleFunc("GET /api/queue", a.queue)
 	m.HandleFunc("GET /api/events", a.sse)
+
+	// Auth surfaces (see auth.go): the one-time pairing link, the login
+	// form, and the form's POST. Both are reachable without a session;
+	// the Host guard still applies to them.
+	m.HandleFunc("GET /auth/connect/{code}", a.authConnect)
+	m.HandleFunc(authLoginPath, a.authLogin)
 
 	m.HandleFunc("GET /media/{session}/{path...}", a.media)
 	m.HandleFunc("GET /thumb/{session}/{path...}", a.thumb)

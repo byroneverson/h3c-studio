@@ -1,0 +1,299 @@
+package server
+
+// Auth + remote-access tests (auth.go, auth_handlers.go, tunnel.go).
+// The existing suite builds apps without a password — auth disabled —
+// which is itself the first contract these tests complement: enabling a
+// password must not change anything except the gate.
+
+import (
+	"encoding/base64"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+func newTestAppAuth(t *testing.T, password string) (*App, *Config) {
+	t.Helper()
+	root := t.TempDir()
+	model := filepath.Join(root, "model")
+	for _, dir := range []string{"FL2VA/transformer", "Ref2VA/transformer"} {
+		if err := os.MkdirAll(filepath.Join(model, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = os.WriteFile(filepath.Join(model, "FL2VA/transformer/config.json"), []byte("{}"), 0o644)
+	_ = os.WriteFile(filepath.Join(model, "Ref2VA/transformer/model.safetensors.index.json"), []byte("{}"), 0o644)
+	cfg, err := NewConfig(Options{
+		H3: "/usr/bin/true", Model: model, Root: root, Host: "127.0.0.1", Port: 8710,
+		Password: password,
+		Static:   fstest.MapFS{"index.html": {Data: []byte("<!doctype html>ok")}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := NewBroker()
+	runner := &Runner{cfg: cfg, events: events, logs: NewLogSink(cfg), jobs: map[string]*Job{}}
+	return NewApp(cfg, runner, events), cfg
+}
+
+func TestAuthDisabledPassesEverything(t *testing.T) {
+	app, _ := newTestAppAuth(t, "")
+	rec := do(app, http.MethodGet, "/api/config", "", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("no password: GET /api/config = %d, want 200", rec.Code)
+	}
+}
+
+func TestAuthRejectsAnonymousAndChallenges(t *testing.T) {
+	app, _ := newTestAppAuth(t, "secret-pw")
+
+	// API client: 401 + Basic challenge.
+	rec := do(app, http.MethodGet, "/api/config", "", nil)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous API call = %d, want 401", rec.Code)
+	}
+	if got := rec.Header().Get("WWW-Authenticate"); !strings.Contains(got, `Basic realm="h3 studio"`) {
+		t.Errorf("WWW-Authenticate = %q, want the Basic challenge", got)
+	}
+
+	// Browser navigation: redirected to the login form.
+	rec = do(app, http.MethodGet, "/", "", map[string]string{"Accept": "text/html"})
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != authLoginPath {
+		t.Fatalf("anonymous HTML GET = %d → %q, want 302 → %s", rec.Code, rec.Header().Get("Location"), authLoginPath)
+	}
+
+	// The login form itself is reachable.
+	rec = do(app, http.MethodGet, authLoginPath, "", nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<form method="post"`) {
+		t.Fatalf("login page = %d, want 200 with a form", rec.Code)
+	}
+
+	// Basic auth with the fixed username + the password.
+	rec = do(app, http.MethodGet, "/api/config", "", map[string]string{
+		"Authorization": "Basic " + basicAuth("h3", "secret-pw"),
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("basic auth = %d, want 200", rec.Code)
+	}
+	rec = do(app, http.MethodGet, "/api/config", "", map[string]string{
+		"Authorization": "Basic " + basicAuth("h3", "wrong"),
+	})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong basic password = %d, want 401", rec.Code)
+	}
+	rec = do(app, http.MethodGet, "/api/config", "", map[string]string{
+		"Authorization": "Basic " + basicAuth("opencode", "secret-pw"),
+	})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("wrong basic username = %d, want 401", rec.Code)
+	}
+}
+
+func basicAuth(user, pass string) string {
+	return base64.StdEncoding.EncodeToString([]byte(user + ":" + pass))
+}
+
+func TestPairingLinkFlow(t *testing.T) {
+	app, cfg := newTestAppAuth(t, "secret-pw")
+	code := cfg.Auth().NewPairingCode()
+	if code == "" {
+		t.Fatal("pairing code empty")
+	}
+
+	// The code trades for the session cookie.
+	rec := do(app, http.MethodGet, "/auth/connect/"+code, "", nil)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+		t.Fatalf("pairing = %d → %q, want 302 → /", rec.Code, rec.Header().Get("Location"))
+	}
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != authCookieName {
+		t.Fatalf("cookies = %+v, want one %s", cookies, authCookieName)
+	}
+	cookie := cookies[0]
+	if !cookie.HttpOnly {
+		t.Error("session cookie must be HttpOnly")
+	}
+	if cookie.SameSite != http.SameSiteLaxMode {
+		t.Errorf("SameSite = %v, want Lax", cookie.SameSite)
+	}
+	if cookie.MaxAge != int(authCookieMaxAge.Seconds()) {
+		t.Errorf("MaxAge = %d, want %d", cookie.MaxAge, int(authCookieMaxAge.Seconds()))
+	}
+	if cookie.Value != cfg.Auth().CookieValue() {
+		t.Error("cookie value != derived cookie value")
+	}
+
+	// The cookie authenticates.
+	rec = do(app, http.MethodGet, "/api/config", "", map[string]string{"Cookie": authCookieName + "=" + cookie.Value})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("cookie call = %d, want 200", rec.Code)
+	}
+
+	// One-time: the burned code is refused.
+	rec = do(app, http.MethodGet, "/auth/connect/"+code, "", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("reused pairing code = %d, want 403", rec.Code)
+	}
+}
+
+func TestPairingCodeExpires(t *testing.T) {
+	app, cfg := newTestAppAuth(t, "secret-pw")
+	auth := cfg.Auth()
+	base := time.Date(2026, 12, 22, 12, 0, 0, 0, time.UTC)
+	now := base
+	auth.SetNow(func() time.Time { return now })
+	code := auth.NewPairingCode()
+
+	now = base.Add(pairingCodeTTL + time.Second)
+	rec := do(app, http.MethodGet, "/auth/connect/"+code, "", nil)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expired pairing code = %d, want 403", rec.Code)
+	}
+}
+
+func TestPasswordChangeSignsSessionsOut(t *testing.T) {
+	appOld, cfgOld := newTestAppAuth(t, "old-password")
+	appNew, cfgNew := newTestAppAuth(t, "new-password")
+
+	oldCookie := cfgOld.Auth().CookieValue()
+	if oldCookie == "" || oldCookie == cfgNew.Auth().CookieValue() {
+		t.Fatal("cookie derivation did not rotate with the password")
+	}
+
+	// The old session's cookie must not authenticate against the new
+	// password's server.
+	req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	req.Host = "127.0.0.1:8710"
+	req.AddCookie(&http.Cookie{Name: authCookieName, Value: oldCookie})
+	rec := httptest.NewRecorder()
+	appNew.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("old cookie against new password = %d, want 401", rec.Code)
+	}
+
+	// And the new password's own cookie works against the new server.
+	req2 := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+	req2.Host = "127.0.0.1:8710"
+	req2.AddCookie(&http.Cookie{Name: authCookieName, Value: cfgNew.Auth().CookieValue()})
+	rec2 := httptest.NewRecorder()
+	appNew.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("new cookie against new password = %d, want 200", rec2.Code)
+	}
+	_ = appOld
+}
+
+func TestLoginForm(t *testing.T) {
+	app, _ := newTestAppAuth(t, "secret-pw")
+
+	form := map[string]string{"Content-Type": "application/x-www-form-urlencoded"}
+	rec := do(app, http.MethodPost, authLoginPath, "password=secret-pw", form)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+		t.Fatalf("correct login = %d → %q, want 302 → /", rec.Code, rec.Header().Get("Location"))
+	}
+	if len(rec.Result().Cookies()) != 1 {
+		t.Fatal("correct login must set the session cookie")
+	}
+
+	rec = do(app, http.MethodPost, authLoginPath, "password=wrong", form)
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "wrong password") {
+		t.Fatalf("wrong login = %d, want 401 with an error banner", rec.Code)
+	}
+	if len(rec.Result().Cookies()) != 0 {
+		t.Fatal("wrong login must not set a cookie")
+	}
+}
+
+func TestAuthEndpointsStillHostGuarded(t *testing.T) {
+	app, cfg := newTestAppAuth(t, "secret-pw")
+	code := cfg.Auth().NewPairingCode()
+	rec := do(app, http.MethodGet, "/auth/connect/"+code, "", map[string]string{"Host": "evil.example:8710"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("rebinding against the pairing endpoint = %d, want 403", rec.Code)
+	}
+	rec = do(app, http.MethodPost, authLoginPath, "password=secret-pw",
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded", "Host": "evil.example:8710"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("rebinding against the login form = %d, want 403", rec.Code)
+	}
+}
+
+func TestAuthStatePersistence(t *testing.T) {
+	root := t.TempDir()
+	sessions := filepath.Join(root, "sessions")
+
+	if got := LoadPassword(sessions); got != "" {
+		t.Errorf("LoadPassword on a missing file = %q, want empty", got)
+	}
+	if err := SavePassword(sessions, "pw-123"); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(sessions, "auth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Errorf("auth.json mode = %v, want 0600", info.Mode().Perm())
+	}
+	if got := LoadPassword(sessions); got != "pw-123" {
+		t.Errorf("LoadPassword = %q, want pw-123", got)
+	}
+
+	state := LoadRemote(sessions)
+	if state.Enabled || state.Accepted {
+		t.Errorf("LoadRemote on a missing file = %+v, want zero", state)
+	}
+	if err := SaveRemote(sessions, RemoteState{Enabled: true, Accepted: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadRemote(sessions); got != (RemoteState{Enabled: true, Accepted: true}) {
+		t.Errorf("LoadRemote = %+v, want enabled+accepted", got)
+	}
+}
+
+func TestGeneratePassword(t *testing.T) {
+	a, err := GeneratePassword()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := GeneratePassword()
+	if a == "" || a == b || len(a) != 48 {
+		t.Errorf("GeneratePassword = (%d chars, repeatable=%v), want 48 unique hex chars", len(a), a == b)
+	}
+}
+
+func TestParseTunnelURL(t *testing.T) {
+	cases := map[string]string{
+		"Added route 21992cc9713e5fc5 → 127.0.0.1:3000\nhttps://21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz\n": "https://21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz",
+		"some warning line\nroute updated: \"https://abc.def123.opentunnel.xyz\" done\n":                        "https://abc.def123.opentunnel.xyz",
+		// Custom relays (OPENTUNNEL_API) live under other domains.
+		"tunnel ready: https://route.tunnel.example.com\n": "https://route.tunnel.example.com",
+		"no url here\nerror: something failed\n":           "",
+		"":                                                 "",
+	}
+	for out, want := range cases {
+		if got := ParseTunnelURL(out); got != want {
+			t.Errorf("ParseTunnelURL(%q) = %q, want %q", out, got, want)
+		}
+	}
+}
+
+func TestTunnelHost(t *testing.T) {
+	cases := map[string]string{
+		"https://21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz": "21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz",
+		"https://abc.opentunnel.xyz/some/path?x=1":             "abc.opentunnel.xyz",
+		"http://abc.opentunnel.xyz:443":                        "abc.opentunnel.xyz",
+		"garbage":                                              "",
+		"https://[::1]:8443":                                   "[::1]",
+	}
+	for in, want := range cases {
+		if got := TunnelHost(in); got != want {
+			t.Errorf("TunnelHost(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
