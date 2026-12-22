@@ -323,6 +323,58 @@ func TestRemoteStateRouteRoundTrip(t *testing.T) {
 	}
 }
 
+func TestInstallTunnelCLIBranches(t *testing.T) {
+	fakeBin := func(dir, name string, body string) {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("happy path: brew exits 0 and opentunnel is on PATH", func(t *testing.T) {
+		dir := t.TempDir()
+		fakeBin(dir, "brew", "exit 0\n")
+		fakeBin(dir, "opentunnel", "exit 0\n")
+		t.Setenv("PATH", dir)
+		if err := InstallTunnelCLI(); err != nil {
+			t.Fatalf("InstallTunnelCLI = %v, want nil", err)
+		}
+	})
+
+	t.Run("brew fails", func(t *testing.T) {
+		dir := t.TempDir()
+		fakeBin(dir, "brew", "echo 'simulated brew failure' >&2\nexit 1\n")
+		t.Setenv("PATH", dir)
+		err := InstallTunnelCLI()
+		if err == nil || !strings.Contains(err.Error(), "brew install anomalyco/tap/opentunnel") {
+			t.Fatalf("InstallTunnelCLI = %v, want a brew failure error", err)
+		}
+	})
+
+	t.Run("brew missing", func(t *testing.T) {
+		dir := t.TempDir()
+		t.Setenv("PATH", dir)
+		err := InstallTunnelCLI()
+		if err == nil || !strings.Contains(err.Error(), "Homebrew not found") {
+			t.Fatalf("InstallTunnelCLI = %v, want a 'Homebrew not found' error", err)
+		}
+		if !strings.Contains(err.Error(), "brew install anomalyco/tap/opentunnel") {
+			t.Errorf("error %q lacks the manual install instructions", err)
+		}
+	})
+
+	t.Run("brew succeeds but opentunnel still off PATH", func(t *testing.T) {
+		dir := t.TempDir()
+		fakeBin(dir, "brew", "exit 0\n")
+		t.Setenv("PATH", dir)
+		err := InstallTunnelCLI()
+		if err == nil || !strings.Contains(err.Error(), "still not on PATH") {
+			t.Fatalf("InstallTunnelCLI = %v, want a 'still not on PATH' error", err)
+		}
+	})
+}
+
 func TestTunnelHost(t *testing.T) {
 	cases := map[string]string{
 		"https://21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz": "21992cc9713e5fc5.f7a2mx4kq9vn.opentunnel.xyz",

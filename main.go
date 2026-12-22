@@ -135,7 +135,31 @@ func main() {
 			}
 		}
 		if remoteWanted {
-			if url, route, err := server.EnsureTunnelRoute(*port); err != nil {
+			url, route, err := server.EnsureTunnelRoute(*port)
+			if errors.Is(err, server.ErrTunnelCLIMissing) && stdinIsTerminal() {
+				// Guided install: offer Homebrew, retry once. --yes is
+				// deliberately ignored here — it is about exposure
+				// consent, not about installing software.
+				fmt.Println("opentunnel CLI not found — install it via Homebrew now? [y/N]")
+				answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+				if a := strings.ToLower(strings.TrimSpace(answer)); a == "y" || a == "yes" {
+					fmt.Println("running: brew install anomalyco/tap/opentunnel")
+					if ierr := server.InstallTunnelCLI(); ierr != nil {
+						fmt.Fprintf(os.Stderr, "install failed: %v\n", ierr)
+					} else {
+						url, route, err = server.EnsureTunnelRoute(*port)
+					}
+				}
+			}
+			if err != nil {
+				if remoteFlagSet {
+					// An explicit -remote that cannot be honored is an
+					// error, not a silent degradation (the
+					// ErrTunnelCLIMissing message carries the install
+					// instructions).
+					fmt.Fprintln(os.Stderr, "error:", err)
+					os.Exit(2)
+				}
 				fmt.Fprintf(os.Stderr, "warning: remote access unavailable — %v\n", err)
 				fmt.Fprintln(os.Stderr, "         continuing with local access only (will retry next start)")
 			} else {

@@ -21,6 +21,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -96,6 +97,37 @@ func RemoveTunnelRoute(name string) error {
 	out, err := exec.CommandContext(ctx, bin, "route", "remove", name).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("opentunnel route remove %s: %w (%s)", name, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// tunnelCLIInstallTimeout bounds the guided install. Brew is slow
+// (taps, bottles, occasional updates) but bounded; a hung install must
+// not wedge startup forever.
+const tunnelCLIInstallTimeout = 10 * time.Minute
+
+// InstallTunnelCLI installs the opentunnel CLI through Homebrew — the
+// guided-install convenience offered when -remote is requested and the
+// CLI is missing (main.go prompts first; this only runs on an explicit
+// yes, and never under --yes, which is about exposure consent). Brew's
+// output streams to the caller's stderr so progress is visible.
+func InstallTunnelCLI() error {
+	bin, err := exec.LookPath("brew")
+	if err != nil {
+		return errors.New("Homebrew not found on PATH — install the CLI manually: " +
+			"brew install anomalyco/tap/opentunnel (or: curl -fsSL https://opentunnel.xyz/install | sh)")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), tunnelCLIInstallTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, "install", "anomalyco/tap/opentunnel")
+	cmd.Stdout = os.Stderr
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("brew install anomalyco/tap/opentunnel: %w", err)
+	}
+	if _, err := exec.LookPath("opentunnel"); err != nil {
+		return errors.New("brew install succeeded but opentunnel is still not on PATH — " +
+			"open a new shell or check your PATH, then run h3 studio -remote again")
 	}
 	return nil
 }

@@ -280,12 +280,17 @@ The tunnel is created by shelling out to the `opentunnel` CLI:
 brew install anomalyco/tap/opentunnel   # or: curl -fsSL https://opentunnel.xyz/install | sh
 ```
 
-If the CLI isn't installed (or can't reach the relay), the server warns and
-continues with local access only. The CLI keeps its own background service, so
-the tunnel outlives studio restarts. `h3studio shutdown` removes the route
-when the server stops, so the public URL never points at a dead port; turning
-remote access off (`-remote=false`) removes it too. The CLI's background
-service itself stays up — `opentunnel down` stops it entirely.
+If the `opentunnel` CLI is missing and you passed `-remote` explicitly, the
+server offers a guided Homebrew install (terminal only — `-yes` is about
+exposure consent, never about installing software) and then exits with
+instructions instead of running silently local-only if the CLI still isn't
+there. A remote setting persisted from an earlier run (no flag this time)
+warns and continues with local access instead, retrying at the next start. An
+unreachable relay degrades the same way. The CLI keeps its own background
+service, so the tunnel outlives studio restarts. `h3studio shutdown` removes
+the route when the server stops, so the public URL never points at a dead
+port; turning remote access off (`-remote=false`) removes it too. The CLI's
+background service itself stays up — `opentunnel down` stops it entirely.
 
 The startup banner prints the public URL plus a pairing link built from it —
 open that on the remote device to sign in. Traffic is end-to-end encrypted by
