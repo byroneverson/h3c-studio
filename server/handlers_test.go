@@ -253,3 +253,56 @@ func TestUploadSanitizesName(t *testing.T) {
 		t.Fatal("accepted an unsupported file type")
 	}
 }
+
+func TestLoraUpload(t *testing.T) {
+	app, cfg := newTestApp(t, false)
+	headers := map[string]string{"X-Filename": "%3Cbad%20name%3E.safetensors"}
+	rec := do(app, http.MethodPost, "/api/lora?session=s1", "weightdata", headers)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("lora upload = %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode response: %v (%s)", err, rec.Body.String())
+	}
+	if !strings.HasPrefix(resp.Path, "loras/") || strings.ContainsAny(resp.Path, "<>= ()") {
+		t.Fatalf("lora path %q", resp.Path)
+	}
+	inputs, _ := cfg.SessionSubdir("s1", "inputs")
+	if !FileExists(filepath.Join(inputs, resp.Path)) {
+		t.Fatalf("uploaded lora missing at %s", resp.Path)
+	}
+	// The returned relative path must satisfy loraPathErrors as-is.
+	body := `{"session_name":"s1","mode":"text","prompt":"x","width":512,"height":512,"frames":22,"steps":4,"layers":50,"reuse":1,"loras":[{"path":"` + resp.Path + `"}]}`
+	rec = do(app, http.MethodPost, "/api/command", body, jsonHeaders)
+	var cmd struct {
+		Errors []string `json:"errors"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &cmd); err != nil || len(cmd.Errors) != 0 {
+		t.Fatalf("uploaded lora failed validation: %d %s", rec.Code, rec.Body.String())
+	}
+	// Only .safetensors uploads are accepted.
+	if rec := do(app, http.MethodPost, "/api/lora?session=s1", "x", map[string]string{"X-Filename": "run.sh"}); rec.Code == http.StatusOK {
+		t.Fatal("accepted a non-safetensors upload")
+	}
+	// A duplicate name must not clobber the first upload.
+	rec = do(app, http.MethodPost, "/api/lora?session=s1", "otherdata", headers)
+	var second struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &second)
+	if rec.Code != http.StatusOK || second.Path == "" || second.Path == resp.Path {
+		t.Fatalf("duplicate lora upload = %d %s", rec.Code, rec.Body.String())
+	}
+	if !FileExists(filepath.Join(inputs, resp.Path)) || !FileExists(filepath.Join(inputs, second.Path)) {
+		t.Fatal("duplicate upload clobbered the first file")
+	}
+	// LoRA weights must not appear in the reference library.
+	for _, item := range cfg.ListInputs("s1") {
+		if strings.HasSuffix(item.Name, ".safetensors") {
+			t.Fatalf("lora file %q polluted the inputs library", item.Name)
+		}
+	}
+}

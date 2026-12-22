@@ -212,15 +212,33 @@
         </div>
         <div class="cmd">
           <button type="button" id="add-lora-btn">Add +</button>
+          <button type="button" class="ghost sm" id="loraPathBtn" title="Add an empty row to type or paste a path">Add by path</button>
+          <input type="file" id="loraFile" accept=".safetensors" multiple hidden>
         </div>
-        <p class="hint">Path to a .safetensors file or a directory of safetensors shards; relative paths resolve against the session's inputs/ folder. Strength scales the merge — 0 skips the LoRA. Tested with minimax_h3_turbo_v4_step600.safetensors, which pairs with ~8-step renders.</p>
+        <p class="hint">Add + uploads .safetensors files into the session (they land in inputs/loras/); Add by path is for absolute paths or directories of safetensors shards, which resolve relative to the session's inputs/ folder. Strength scales the merge — 0 skips the LoRA. Tested with minimax_h3_turbo_v4_step600.safetensors, which pairs with ~8-step renders.</p>
+      </div>
+
+      <div class="block">
+        <h2>lup LoRAs</h2>
+        <div id="lupLora-container">
+          <!-- Dynamic rows will be injected here -->
+        </div>
+        <div class="cmd">
+          <button type="button" id="add-lup-lora-btn">Add +</button>
+          <button type="button" class="ghost sm" id="lupLoraPathBtn" title="Add an empty row to type or paste a path">Add by path</button>
+          <input type="file" id="lupLoraFile" accept=".safetensors" multiple hidden>
+        </div>
+        <p class="hint">A separate LoRA set applied after the latent upscale transition — only used when the latent upscaler is enabled. Same shape as LoRAs; when identical to the LoRA set above, the engine reuses the resident merged weights.</p>
       </div>
 
       <template id="lora-row-template">
-          <div class="fields three lora-row">
+          <div class="lora-row">
               <input type="text" class="lora-path" placeholder="Path to .safetensors file or shard directory" autocomplete="off">
-              <input type="number" class="lora-strength" min="0" step="0.05" value="1.0" aria-label="LoRA strength">
-              <button type="button" class="remove-lora-btn">Remove</button>
+              <span class="lora-strength-ctl">
+                  <input type="range" class="lora-strength-range" min="0" max="2" step="0.05" value="1" aria-label="LoRA strength (slider)">
+                  <input type="number" class="lora-strength" min="0" max="2" step="0.05" value="1.0" aria-label="LoRA strength">
+              </span>
+              <button type="button" class="remove-lora-btn ghost sm">Remove</button>
           </div>
       </template>
 

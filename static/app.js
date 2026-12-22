@@ -151,7 +151,8 @@ function params() {
     env: {},
     text_enc_size: $("text_enc_size").value,
     use_f16_dit: $("use_f16_dit").checked,
-    loras: state.loras,
+    loras: state.loras || [],
+    lup_loras: state.lupLoras || [],
     lup_enabled: $("lup_enabled").checked,
     lup_scale: +$("lup_scale").value,
     lup_denoise: +$("lup_denoise").value,
@@ -239,6 +240,7 @@ function restore(p) {
   $("prefetchWorkers").value = p.dev_qwen_prefetch ?? "";
   $("text_enc_size").value = p.text_enc_size ?? "32b";
   state.loras = Array.isArray(p.loras) && p.loras.length ? p.loras : [];
+  state.lupLoras = Array.isArray(p.lup_loras) && p.lup_loras.length ? p.lup_loras : [];
   $("use_f16_dit").checked = !!p.use_f16_dit;
   $("lup_enabled").checked = !!p.lup_enabled;
   $("lup_scale").value = p.lup_scale || 1.0;
@@ -301,37 +303,63 @@ function localErrors(p) {
   if (+$("core_reuse").value > 1 && +$("reuse").value > 1) {
     e.push("Core reuse and denoiser reuse cannot be combined.");
   }
+  if ((p.loras || []).length > 8) e.push("At most 8 LoRAs.");
+  if ((p.lup_loras || []).length > 8) e.push("At most 8 lup LoRAs.");
+  (p.loras || []).forEach((lora, i) => {
+    if (lora.strength < 0) e.push(`LoRA ${i + 1} has a negative strength.`);
+  });
+  (p.lup_loras || []).forEach((lora, i) => {
+    if (lora.strength < 0) e.push(`lup LoRA ${i + 1} has a negative strength.`);
+  });
   return e;
 }
 
-// Render rows from state into the UI
+// Render rows from state into the UI — one pass per LoRA set (main and
+// lup). Each row pairs a strength slider with a synced number input; the
+// row closures capture the array itself (not the index into state), so
+// splice + re-render keeps everything consistent.
 function renderLoras() {
-    const container = document.getElementById("lora-container");
+  renderLoraSet("lora-container", state.loras || (state.loras = []), "add-lora-btn");
+  renderLoraSet("lupLora-container", state.lupLoras || (state.lupLoras = []), "add-lup-lora-btn");
+}
+
+function renderLoraSet(containerId, loras, addBtnId) {
+    const container = document.getElementById(containerId);
     container.innerHTML = "";
-    const loras = state.loras || [];
     loras.forEach((lora, index) => {
         const template = document.getElementById("lora-row-template");
         const clone = template.content.cloneNode(true);
         const pathInput = clone.querySelector(".lora-path");
+        const rangeInput = clone.querySelector(".lora-strength-range");
         const strengthInput = clone.querySelector(".lora-strength");
         pathInput.value = lora.path || "";
-        strengthInput.value = lora.strength ?? 1.0;
+        const strength = lora.strength ?? 1.0;
+        rangeInput.value = strength;
+        strengthInput.value = strength;
         pathInput.addEventListener("input", (e) => {
-            state.loras[index].path = e.target.value;
+            loras[index].path = e.target.value;
+            sync();
+        });
+        rangeInput.addEventListener("input", (e) => {
+            const v = parseFloat(e.target.value) || 0;
+            strengthInput.value = v;
+            loras[index].strength = v;
             sync();
         });
         strengthInput.addEventListener("input", (e) => {
-            state.loras[index].strength = parseFloat(e.target.value) || 0.0;
+            const v = parseFloat(e.target.value) || 0;
+            rangeInput.value = Math.min(2, Math.max(0, v));
+            loras[index].strength = v;
             sync();
         });
         clone.querySelector(".remove-lora-btn").addEventListener("click", () => {
-            state.loras.splice(index, 1);
+            loras.splice(index, 1);
             sync();
             renderLoras();
         });
         container.appendChild(clone);
     });
-    const addBtn = document.getElementById("add-lora-btn");
+    const addBtn = document.getElementById(addBtnId);
     if (addBtn) {
         const atMax = loras.length >= 8;
         addBtn.disabled = atMax;
@@ -340,12 +368,43 @@ function renderLoras() {
     }
 }
 
-// Add button handler
-document.getElementById("add-lora-btn").addEventListener("click", () => {
-    if (!state.loras) state.loras = [];
-    state.loras.push({ path: "", strength: 1.0 });
+// Wire one LoRA set's controls: "Add +" opens the OS file picker (which
+// uploads .safetensors files), "Add by path" adds a blank row for manual
+// entry (absolute paths, shard directories).
+function bindLoraControls(fileInputId, addBtnId, pathBtnId, key) {
+    document.getElementById(addBtnId).addEventListener("click", () => {
+        document.getElementById(fileInputId).click();
+    });
+    document.getElementById(pathBtnId).addEventListener("click", () => {
+        if (!state[key]) state[key] = [];
+        state[key].push({ path: "", strength: 1.0 });
+        renderLoras();
+    });
+    document.getElementById(fileInputId).addEventListener("change", (e) => {
+        uploadLoras([...e.target.files], key);
+        e.target.value = "";
+    });
+}
+
+// Upload each picked file as a LoRA and append a row pointing at it with
+// the default strength. Follows the uploadFiles pattern for /api/upload.
+async function uploadLoras(files, key) {
+    for (const file of files) {
+        try {
+            const res = await fetch(`/api/lora?session=${encodeURIComponent(state.session)}`, {
+                method: "POST", headers: { "X-Filename": encodeURIComponent(file.name) }, body: file,
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.error) throw new Error(data.error || `upload failed (HTTP ${res.status})`);
+            if (!state[key]) state[key] = [];
+            state[key].push({ path: data.path, strength: 1.0 });
+        } catch (err) {
+            toast(`${file.name}: ${err.message}`, { kind: "error" });
+        }
+    }
+    sync();
     renderLoras();
-});
+}
 
 /* ── sync ───────────────────────────────────────────────────────── */
 
@@ -1178,6 +1237,8 @@ function bindForm() {
   $("anchorLast").onclick = () => { state.last = null; renderAnchors(); renderLibrary(); sync(); };
 
   $("file").addEventListener("change", (e) => { uploadFiles([...e.target.files]); e.target.value = ""; });
+  bindLoraControls("loraFile", "add-lora-btn", "loraPathBtn", "loras");
+  bindLoraControls("lupLoraFile", "add-lup-lora-btn", "lupLoraPathBtn", "lupLoras");
   const drop = $("drop");
   ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((type) => drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.remove("over"); }));

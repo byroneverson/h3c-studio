@@ -324,6 +324,19 @@ model's `veda/`, and the option is disabled until it's installed) and
 own knobs — sparsity and reference budget for Veda, tau / min-tokens /
 dense-start fraction for Sol.
 
+**LoRAs with upload and per-LoRA strength.** The **LoRAs** section takes up
+to 8 LoRAs, each with a path and a strength slider (0–2, synced with a number
+field; 0 skips the LoRA). **Add +** opens your file picker and uploads
+`.safetensors` files straight into the session (`inputs/loras/` — they stay
+out of the reference library); **Add by path** adds a blank row for absolute
+paths or directories of safetensors shards, with relative paths resolving
+against the session's `inputs/`. The **lup LoRAs** section is a second set
+applied after the latent upscale transition (used when the latent upscaler is
+enabled); when it matches the main set, the engine reuses the resident merged
+weights. Strengths flow through to both render routes — the one-shot JSON
+config (`loras` / `lup-loras`) and the interactive REPL (`!lora-add`,
+`!lup-lora-add`) — and every path is validated before launch.
+
 **Canvas by aspect ratio.** Pick 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9,
 **Match input** (follows the first anchor or image reference) or Custom, then
 drag **Megapixels**; the studio solves the closest legal size and shows the

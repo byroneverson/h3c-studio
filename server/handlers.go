@@ -70,7 +70,7 @@ func (a *App) guard(r *http.Request) (int, string) {
 	} else if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return http.StatusForbidden, "cross-site request refused"
 	}
-	if r.URL.Path == "/api/upload" {
+	if r.URL.Path == "/api/upload" || r.URL.Path == "/api/lora" {
 		if r.Header.Get("X-Filename") == "" {
 			return http.StatusBadRequest, "X-Filename header is required"
 		}
@@ -123,6 +123,7 @@ func (a *App) routes() {
 	m.HandleFunc("GET /sthumb/{path...}", a.sessionsThumb)
 
 	m.HandleFunc("POST /api/upload", a.upload)
+	m.HandleFunc("POST /api/lora", a.loraUpload)
 	m.HandleFunc("POST /api/render", a.render)
 	m.HandleFunc("POST /api/command", a.command)
 	m.HandleFunc("POST /api/estimate", a.estimate)
@@ -848,6 +849,24 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	}
 	name, err := a.cfg.SaveUpload(session, original, r.Body)
 	a.mediaResult(w, session, name, err)
+}
+
+// loraUpload stores a LoRA weight file and returns its session-relative
+// path for the UI to drop straight into a LoRA row. Unlike /api/upload it
+// does not return an inputs listing — LoRA weights live in inputs/loras/
+// and are deliberately absent from the reference library.
+func (a *App) loraUpload(w http.ResponseWriter, r *http.Request) {
+	session := a.sessionOrLast(sessionParam(r))
+	original, err := url.PathUnescape(r.Header.Get("X-Filename"))
+	if err != nil {
+		original = r.Header.Get("X-Filename")
+	}
+	name, err := a.cfg.SaveLora(session, original, r.Body)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"path": name})
 }
 
 func (a *App) frame(w http.ResponseWriter, r *http.Request) {

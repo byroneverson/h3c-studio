@@ -215,6 +215,11 @@ input[type=number], #extraArgs { font-family: var(--mono); }
 .fields[hidden] { display: none; }
 .fields label, .labelfield { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--ink-3); }
 .fields label em { font-style: normal; font-size: 10px; color: var(--ink-3); opacity: 0.85; }
+div.cmd { display: flex; gap: 8px; align-items: center; }
+.lora-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-top: 9px; }
+.lora-strength-ctl { display: flex; align-items: center; gap: 6px; }
+.lora-strength-ctl input[type=range] { width: 110px; margin: 0; }
+.lora-strength-ctl input.lora-strength { width: 64px; }
 .labelfield.extra { margin-top: 12px; }
 .resolution-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; margin-top: 10px; }
 .size-select { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--ink-3); }

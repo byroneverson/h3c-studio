@@ -396,20 +396,11 @@ func (c *Config) TrimMedia(session, name string, start, length float64) (string,
 	return filepath.Base(dst), nil
 }
 
-// SaveUpload streams a request body into inputs/ under a sanitized name and
-// records the original name in the input's sidecar.
-func (c *Config) SaveUpload(session, original string, body io.Reader) (string, error) {
-	inputs, err := c.SessionSubdir(session, "inputs")
-	if err != nil {
-		return "", err
-	}
-	original = filepath.Base(original)
-	ext := strings.ToLower(filepath.Ext(original))
-	if inputKinds[ext] == "" {
-		return "", fmt.Errorf("unsupported file type %q", ext)
-	}
-	stem := safeStem(strings.TrimSuffix(original, filepath.Ext(original)))
-	tmp, err := os.CreateTemp(inputs, ".upload-*"+ext)
+// streamUpload copies the request body into a temp file in dir and renames
+// it to a collision-free name under base+ext. Empty bodies are rejected;
+// failures leave nothing behind.
+func streamUpload(dir, base, ext string, body io.Reader) (string, error) {
+	tmp, err := os.CreateTemp(dir, ".upload-*"+ext)
 	if err != nil {
 		return "", err
 	}
@@ -424,13 +415,60 @@ func (c *Config) SaveUpload(session, original string, body io.Reader) (string, e
 		os.Remove(tmp.Name())
 		return "", err
 	}
-	dst := uniquePath(inputs, stem, ext)
+	dst := uniquePath(dir, base, ext)
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		os.Remove(tmp.Name())
 		return "", err
 	}
+	return dst, nil
+}
+
+// SaveUpload streams a request body into inputs/ under a sanitized name and
+// records the original name in the input's sidecar.
+func (c *Config) SaveUpload(session, original string, body io.Reader) (string, error) {
+	inputs, err := c.SessionSubdir(session, "inputs")
+	if err != nil {
+		return "", err
+	}
+	original = filepath.Base(original)
+	ext := strings.ToLower(filepath.Ext(original))
+	if inputKinds[ext] == "" {
+		return "", fmt.Errorf("unsupported file type %q", ext)
+	}
+	stem := safeStem(strings.TrimSuffix(original, filepath.Ext(original)))
+	dst, err := streamUpload(inputs, stem, ext, body)
+	if err != nil {
+		return "", err
+	}
 	_ = writeJSONAtomic(sidecarFor(dst, true), map[string]any{"original_name": original})
 	return filepath.Base(dst), nil
+}
+
+// SaveLora streams a request body into inputs/loras/ under a sanitized name
+// and returns the session-relative path ("loras/<name>") that the LoRA
+// validation and config writers resolve against inputs/. LoRA weights are
+// deliberately not part of inputKinds — they must not show up in the
+// reference library, which only lists media files.
+func (c *Config) SaveLora(session, original string, body io.Reader) (string, error) {
+	inputs, err := c.SessionSubdir(session, "inputs")
+	if err != nil {
+		return "", err
+	}
+	lorasDir := filepath.Join(inputs, "loras")
+	if err := os.MkdirAll(lorasDir, 0o755); err != nil {
+		return "", err
+	}
+	original = filepath.Base(original)
+	ext := strings.ToLower(filepath.Ext(original))
+	if ext != ".safetensors" {
+		return "", fmt.Errorf("LoRA files must be .safetensors (got %q)", ext)
+	}
+	stem := safeStem(strings.TrimSuffix(original, filepath.Ext(original)))
+	dst, err := streamUpload(lorasDir, stem, ext, body)
+	if err != nil {
+		return "", err
+	}
+	return "loras/" + filepath.Base(dst), nil
 }
 
 // mp4Finalized reports whether an MP4's top-level boxes are complete and
