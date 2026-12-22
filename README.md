@@ -239,10 +239,14 @@ first interactive render, so starting the studio itself never loads the model.
 `h3studio shutdown` ends a running server: it cancels queued renders, kills
 the one in flight, unloads interactive h3.c, kills the `$` shell terminal and
 exits. The OpenTunnel route (and thus the public URL) deliberately survives —
-see Remote access below. It finds the server through `sessions/studio.pid`,
-verifies the process identity before signalling — a recycled pid is never
-touched — and waits, escalating to SIGKILL only if the server is wedged. Pass
-`--root` when the server was started with a non-default root.
+see Remote access below. `h3studio shutdown --full` goes all the way down: it
+also removes the tunnel route (the public URL dies), disables the persisted
+remote setting (the next plain start stays local; `-remote` won't re-ask for
+consent) and stops the opentunnel service, so nothing runs and nothing starts
+at login. It finds the server through `sessions/studio.pid`, verifies the
+process identity before signalling — a recycled pid is never touched — and
+waits, escalating to SIGKILL only if the server is wedged. Pass `--root` when
+the server was started with a non-default root.
 
 Ctrl+C / SIGTERM in the server's own terminal does the same. While a server
 is running, starting a second one on the same root is refused (its pid file
@@ -292,8 +296,9 @@ as long as it exists: re-adding the same target reuses it. That makes the
 public URL **stable across studio restarts and reboots** — `h3studio
 shutdown` stops the server but leaves the route in place, so the same URL
 works when the server comes back on the same port (while it is stopped the
-URL simply does not connect; nothing is exposed). The explicit way to close
-the public URL is `-remote=false`. The CLI's background service itself stays
+URL simply does not connect; nothing is exposed). The explicit ways to close
+the public URL are `-remote=false` and `h3studio shutdown --full` (the latter
+also stops the CLI service). The CLI's background service itself stays
 up — `opentunnel down` stops it entirely.
 
 The startup banner prints the public URL plus a pairing link built from it —

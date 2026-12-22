@@ -101,6 +101,25 @@ func RemoveTunnelRoute(name string) error {
 	return nil
 }
 
+// StopTunnelService stops the CLI's background service and disables its
+// start-at-login (opentunnel down) — the "everything off" lever used by
+// `h3studio shutdown --full`. Best-effort semantics match
+// RemoveTunnelRoute: a missing CLI is ErrTunnelCLIMissing (nothing to
+// stop).
+func StopTunnelService() error {
+	bin, err := exec.LookPath("opentunnel")
+	if err != nil {
+		return ErrTunnelCLIMissing
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "down").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("opentunnel down: %w (%s)", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
 // tunnelCLIInstallTimeout bounds the guided install. Brew is slow
 // (taps, bottles, occasional updates) but bounded; a hung install must
 // not wedge startup forever.

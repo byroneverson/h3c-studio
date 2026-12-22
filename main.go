@@ -44,10 +44,12 @@ func main() {
 	remote := flag.Bool("remote", false, "expose the server through an opentunnel.xyz route (asks once; remembers the answer; -remote=false turns it off)")
 	yes := flag.Bool("yes", false, "accept the internet-exposure prompt without a terminal (required for -remote when non-interactive)")
 	flag.Usage = func() {
-		fmt.Fprint(os.Stderr, "Usage: h3studio [flags]\n       h3studio shutdown [-root dir]\n\n")
+		fmt.Fprint(os.Stderr, "Usage: h3studio [flags]\n       h3studio shutdown [-root dir] [--full]\n\n")
 		fmt.Fprint(os.Stderr, "  shutdown   stop a running studio: cancel renders, unload interactive\n")
 		fmt.Fprint(os.Stderr, "             h3.c, kill the shell terminal, exit (the tunnel route and\n")
-		fmt.Fprint(os.Stderr, "             public URL survive; -remote=false closes them)\n\n")
+		fmt.Fprint(os.Stderr, "             public URL survive restarts; -remote=false or --full close them)\n")
+		fmt.Fprint(os.Stderr, "  --full     also remove the tunnel route (public URL dies) and stop\n")
+		fmt.Fprint(os.Stderr, "             the opentunnel service — everything off, nothing at login\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -319,13 +321,15 @@ func main() {
 // server through its pid file — SIGTERM triggers the server's graceful
 // path (cancel queued renders, kill the running one, unload interactive
 // h3.c, kill the shell terminal, drain HTTP) — and wait for it to exit.
-// The tunnel route is deliberately left in place: the opentunnel CLI
-// keeps it registered and re-adding the same target reuses it, so the
-// public URL survives restarts; `-remote=false` is the explicit way to
-// close it.
+// The tunnel route is deliberately left in place by default: the
+// opentunnel CLI keeps it registered and re-adding the same target
+// reuses it, so the public URL survives restarts. `--full` goes all the
+// way down: remove the route, disable the persisted remote setting, and
+// stop the opentunnel service (no start at login).
 func shutdownCommand() int {
 	fs := flag.NewFlagSet("shutdown", flag.ExitOnError)
 	root := fs.String("root", "", "directory holding sessions/ (default: next to the binary, or the current directory)")
+	full := fs.Bool("full", false, "shut everything down: also remove the tunnel route (public URL dies) and stop the opentunnel service")
 	fs.Parse(os.Args[2:])
 	rootDir := *root
 	if rootDir == "" {
@@ -345,10 +349,51 @@ func shutdownCommand() int {
 	default:
 		fmt.Println("h3 studio is not running")
 	}
+	if *full {
+		fullRemoteShutdown(sessionsDir)
+	}
 	if err != nil {
 		return 1
 	}
 	return 0
+}
+
+// fullRemoteShutdown tears remote access down completely, for
+// `shutdown --full`: remove the tunnel route (the public URL stops
+// forwarding), clear the route record and disable the persisted remote
+// setting (so the next plain start stays local, and -remote won't ask
+// for consent again), then stop the opentunnel CLI service (no start at
+// login). A no-op when studio never had remote access recorded — the
+// CLI service may belong to other uses. Best effort: failures are
+// noted, never fatal.
+func fullRemoteShutdown(sessionsDir string) {
+	state := server.LoadRemote(sessionsDir)
+	if !state.Enabled && state.Route == "" {
+		return
+	}
+	route := state.Route
+	if route != "" {
+		if err := server.RemoveTunnelRoute(route); err != nil {
+			if !errors.Is(err, server.ErrTunnelCLIMissing) {
+				fmt.Fprintf(os.Stderr, "note: could not remove tunnel route %s: %v\n", route, err)
+			}
+			// Removal failed: keep the record so a later run with a
+			// working CLI can reap it.
+		} else {
+			fmt.Printf("tunnel route %s removed\n", route)
+			route = ""
+		}
+	}
+	_ = server.SaveRemote(sessionsDir, server.RemoteState{
+		Enabled: false, Accepted: state.Accepted, Route: route,
+	})
+	if err := server.StopTunnelService(); err != nil {
+		if !errors.Is(err, server.ErrTunnelCLIMissing) {
+			fmt.Fprintf(os.Stderr, "note: could not stop the opentunnel service: %v\n", err)
+		}
+	} else {
+		fmt.Println("opentunnel service stopped (no start at login)")
+	}
 }
 
 // discoverRoot finds the directory that holds sessions/: next to the binary,

@@ -8,6 +8,7 @@ package server
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -423,6 +424,47 @@ func TestInstallTunnelCLIBranches(t *testing.T) {
 		err := InstallTunnelCLI()
 		if err == nil || !strings.Contains(err.Error(), "still not on PATH") {
 			t.Fatalf("InstallTunnelCLI = %v, want a 'still not on PATH' error", err)
+		}
+	})
+}
+
+func TestStopTunnelService(t *testing.T) {
+	fake := func(dir, body string) {
+		t.Helper()
+		path := filepath.Join(dir, "opentunnel")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\n"+body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	t.Run("stops the service", func(t *testing.T) {
+		dir := t.TempDir()
+		log := filepath.Join(dir, "calls.log")
+		fake(dir, "echo \"$@\" >> \""+log+"\"\n")
+		t.Setenv("PATH", dir)
+		if err := StopTunnelService(); err != nil {
+			t.Fatalf("StopTunnelService = %v, want nil", err)
+		}
+		out, _ := os.ReadFile(log)
+		if strings.TrimSpace(string(out)) != "down" {
+			t.Errorf("CLI calls = %q, want just 'down'", out)
+		}
+	})
+
+	t.Run("failure propagates", func(t *testing.T) {
+		dir := t.TempDir()
+		fake(dir, "echo 'service refused' >&2\nexit 3\n")
+		t.Setenv("PATH", dir)
+		err := StopTunnelService()
+		if err == nil || !strings.Contains(err.Error(), "opentunnel down") {
+			t.Fatalf("StopTunnelService = %v, want a failure error", err)
+		}
+	})
+
+	t.Run("missing CLI", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		if err := StopTunnelService(); !errors.Is(err, ErrTunnelCLIMissing) {
+			t.Fatalf("StopTunnelService = %v, want ErrTunnelCLIMissing", err)
 		}
 	})
 }
