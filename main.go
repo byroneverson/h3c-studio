@@ -26,8 +26,9 @@ var embeddedStatic embed.FS
 
 func main() {
 	// Subcommand: `h3studio shutdown` stops a running server (cancel
-	// renders, remove the tunnel route, exit). Dispatched before flag
-	// parsing so the subcommand's own flags stay separate.
+	// renders, unload interactive h3.c, kill the shell terminal, exit).
+	// Dispatched before flag parsing so the subcommand's own flags stay
+	// separate.
 	if len(os.Args) > 1 && os.Args[1] == "shutdown" {
 		os.Exit(shutdownCommand())
 	}
@@ -45,7 +46,8 @@ func main() {
 	flag.Usage = func() {
 		fmt.Fprint(os.Stderr, "Usage: h3studio [flags]\n       h3studio shutdown [-root dir]\n\n")
 		fmt.Fprint(os.Stderr, "  shutdown   stop a running studio: cancel renders, unload interactive\n")
-		fmt.Fprint(os.Stderr, "             h3.c, kill the shell terminal, remove the tunnel route, exit\n\n")
+		fmt.Fprint(os.Stderr, "             h3.c, kill the shell terminal, exit (the tunnel route and\n")
+		fmt.Fprint(os.Stderr, "             public URL survive; -remote=false closes them)\n\n")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -166,8 +168,10 @@ func main() {
 				publicURL = url
 				tunnelRoute = route
 				if old := remoteState.Route; old != "" && old != route {
-					// A route recorded by a previous run under a different
-					// name is garbage now; reap it so restarts don't pile up.
+					// Routes persist across restarts for the same target,
+					// so this only fires when the target changed (e.g. a
+					// new port) — the old route then points at a dead
+					// port and is garbage; reap it.
 					if err := server.RemoveTunnelRoute(old); err != nil && !errors.Is(err, server.ErrTunnelCLIMissing) {
 						fmt.Fprintf(os.Stderr, "warning: could not remove stale tunnel route %s: %v\n", old, err)
 					}
@@ -300,37 +304,25 @@ func main() {
 	defer cancel()
 	_ = srv.Shutdown(ctx)
 	runner.Shutdown()
-	// Tear down our tunnel route so the public URL dies with the server.
-	// Prefer the route this run created; fall back to one recorded by a
-	// previous run (this run's add may have failed while the old route
-	// still exists). The pid file goes last: it exists exactly while the
-	// server is running, which is what `h3studio shutdown` waits on.
-	name := tunnelRoute
-	if name == "" {
-		name = remoteState.Route
-	}
-	if name != "" {
-		if err := server.RemoveTunnelRoute(name); err != nil {
-			if !errors.Is(err, server.ErrTunnelCLIMissing) {
-				fmt.Fprintf(os.Stderr, "warning: could not remove tunnel route %s: %v\n", name, err)
-			}
-		} else {
-			fmt.Println("  tunnel route removed")
-			remoteState.Route = ""
-			_ = server.SaveRemote(sessionsDir, server.RemoteState{
-				Enabled: remoteWanted, Accepted: remoteState.Accepted || acceptedNow,
-			})
-		}
-	}
+	// The tunnel route deliberately outlives the server: the opentunnel
+	// CLI keeps it registered, and re-adding the same target reuses it,
+	// so the public URL survives restarts and reboots (the CLI runs as a
+	// LaunchAgent). Only -remote=false closes it. While the server is
+	// stopped the URL simply does not connect — nothing is exposed, and
+	// the auth gate stands between the URL and the server when it is.
+	// The pid file goes last: it exists exactly while the server is
+	// running, which is what `h3studio shutdown` waits on.
 	server.RemovePidFile(sessionsDir)
 }
 
 // shutdownCommand implements `h3studio shutdown`: stop the running
 // server through its pid file — SIGTERM triggers the server's graceful
 // path (cancel queued renders, kill the running one, unload interactive
-// h3.c, kill the shell terminal, drain HTTP, remove its tunnel route) —
-// wait for it to exit, and reap any tunnel route a crashed or killed
-// run left behind.
+// h3.c, kill the shell terminal, drain HTTP) — and wait for it to exit.
+// The tunnel route is deliberately left in place: the opentunnel CLI
+// keeps it registered and re-adding the same target reuses it, so the
+// public URL survives restarts; `-remote=false` is the explicit way to
+// close it.
 func shutdownCommand() int {
 	fs := flag.NewFlagSet("shutdown", flag.ExitOnError)
 	root := fs.String("root", "", "directory holding sessions/ (default: next to the binary, or the current directory)")
@@ -352,18 +344,6 @@ func shutdownCommand() int {
 		fmt.Println("studio did not exit on SIGTERM; killed it")
 	default:
 		fmt.Println("h3 studio is not running")
-	}
-	// The server clears its route record when its shutdown removes the
-	// route. A record left behind means the public URL may still exist
-	// (crashed or killed run, failed removal) — reap it.
-	if state := server.LoadRemote(sessionsDir); state.Route != "" {
-		if rerr := server.RemoveTunnelRoute(state.Route); rerr != nil {
-			if !errors.Is(rerr, server.ErrTunnelCLIMissing) {
-				fmt.Fprintf(os.Stderr, "note: could not remove tunnel route %s: %v\n", state.Route, rerr)
-			}
-		} else {
-			fmt.Printf("tunnel route %s removed\n", state.Route)
-		}
 	}
 	if err != nil {
 		return 1

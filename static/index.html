@@ -27,6 +27,7 @@
       <div class="popmenu" id="sessionMenu" role="menu" hidden>
         <button type="button" role="menuitem" id="newSession">New session…</button>
         <button type="button" role="menuitem" id="duplicateSession">Duplicate session…</button>
+        <button type="button" role="menuitem" id="pairingLinkBtn">Pairing link…</button>
         <button type="button" role="menuitem" class="danger-item" id="deleteSession">Delete session…</button>
       </div>
     </div>
@@ -414,6 +415,18 @@
     <div class="modalactions">
       <button class="ghost" id="cancelSession" type="button">Cancel</button>
       <button class="go" id="confirmSession" type="button">Create</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="pairingModal" hidden>
+  <div class="modalcard" role="dialog" aria-modal="true" aria-labelledby="pairingModalTitle">
+    <h2 id="pairingModalTitle">Pairing link</h2>
+    <p class="hint">Open this link on the device you want to sign in. It works once and expires after 5 minutes — mint a new one any time from here.</p>
+    <input id="pairingLinkInput" type="text" readonly autocomplete="off" onclick="this.select()">
+    <div class="modalactions">
+      <button class="ghost" id="closePairing" type="button">Close</button>
+      <button class="go" id="copyPairing" type="button">Copy</button>
     </div>
   </div>
 </div>

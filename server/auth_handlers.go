@@ -8,10 +8,26 @@ package server
 // is browser-only, so the printed link is the whole pairing flow.
 
 import (
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
 )
+
+// authPairing mints a fresh one-time pairing code for an already
+// authenticated browser, so a new device can be signed in without
+// restarting the server (and without sharing the password). The route is
+// behind the auth gate like every other API, so only a signed-in session
+// can mint codes.
+func (a *App) authPairing(w http.ResponseWriter, r *http.Request) {
+	auth := a.cfg.Auth()
+	if !auth.Enabled() {
+		writeError(w, http.StatusBadRequest, errors.New("authentication is disabled — anyone who can reach the server is already signed in"))
+		return
+	}
+	code := auth.NewPairingCode()
+	writeJSON(w, http.StatusOK, map[string]any{"code": code, "path": authConnectPrefix + code})
+}
 
 // authConnect consumes a pairing code and signs the browser in.
 func (a *App) authConnect(w http.ResponseWriter, r *http.Request) {

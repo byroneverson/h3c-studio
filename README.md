@@ -237,12 +237,12 @@ first interactive render, so starting the studio itself never loads the model.
 ### Stopping the studio
 
 `h3studio shutdown` ends a running server: it cancels queued renders, kills
-the one in flight, unloads interactive h3.c, kills the `$` shell terminal,
-removes the OpenTunnel route (when remote access is on) and exits. It finds
-the server through `sessions/studio.pid`, verifies the process identity
-before signalling — a recycled pid is never touched — and waits, escalating
-to SIGKILL only if the server is wedged. Pass `--root` when the server was
-started with a non-default root.
+the one in flight, unloads interactive h3.c, kills the `$` shell terminal and
+exits. The OpenTunnel route (and thus the public URL) deliberately survives —
+see Remote access below. It finds the server through `sessions/studio.pid`,
+verifies the process identity before signalling — a recycled pid is never
+touched — and waits, escalating to SIGKILL only if the server is wedged. Pass
+`--root` when the server was started with a non-default root.
 
 Ctrl+C / SIGTERM in the server's own terminal does the same. While a server
 is running, starting a second one on the same root is refused (its pid file
@@ -287,16 +287,23 @@ instructions instead of running silently local-only if the CLI still isn't
 there. A remote setting persisted from an earlier run (no flag this time)
 warns and continues with local access instead, retrying at the next start. An
 unreachable relay degrades the same way. The CLI keeps its own background
-service, so the tunnel outlives studio restarts. `h3studio shutdown` removes
-the route when the server stops, so the public URL never points at a dead
-port; turning remote access off (`-remote=false`) removes it too. The CLI's
-background service itself stays up — `opentunnel down` stops it entirely.
+service (a LaunchAgent, so it survives reboots), and a route stays registered
+as long as it exists: re-adding the same target reuses it. That makes the
+public URL **stable across studio restarts and reboots** — `h3studio
+shutdown` stops the server but leaves the route in place, so the same URL
+works when the server comes back on the same port (while it is stopped the
+URL simply does not connect; nothing is exposed). The explicit way to close
+the public URL is `-remote=false`. The CLI's background service itself stays
+up — `opentunnel down` stops it entirely.
 
 The startup banner prints the public URL plus a pairing link built from it —
-open that on the remote device to sign in. Traffic is end-to-end encrypted by
-the route, and access still requires the server password. Route names are the
-only secret in the URL, so keep them random (the CLI's default). A custom relay
-is honored for free: the CLI reads `OPENTUNNEL_API` from the environment.
+open that on the remote device to sign in. Pairing links are one-time and
+expire after 5 minutes; if yours went stale, mint a fresh one any time from
+the **⋯** session menu → **Pairing link…** (or `POST /api/pairing` with
+session credentials). Traffic is end-to-end encrypted by the route, and
+access still requires the server password. Route names are the only secret in
+the URL, so keep them random (the CLI's default). A custom relay is honored
+for free: the CLI reads `OPENTUNNEL_API` from the environment.
 
 ## Features
 

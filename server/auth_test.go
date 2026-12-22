@@ -7,6 +7,7 @@ package server
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -138,6 +139,57 @@ func TestPairingLinkFlow(t *testing.T) {
 	rec = do(app, http.MethodGet, "/auth/connect/"+code, "", nil)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("reused pairing code = %d, want 403", rec.Code)
+	}
+}
+
+func TestPairingMintEndpoint(t *testing.T) {
+	app, cfg := newTestAppAuth(t, "secret-pw")
+
+	// Anonymous: the auth gate refuses before the handler runs.
+	if rec := do(app, http.MethodPost, "/api/pairing", "{}", jsonHeaders); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous mint = %d, want 401", rec.Code)
+	}
+
+	// Sign in with a bootstrap code, then mint on demand.
+	bootstrap := cfg.Auth().NewPairingCode()
+	rec := do(app, http.MethodGet, "/auth/connect/"+bootstrap, "", nil)
+	if rec.Code != http.StatusFound {
+		t.Fatalf("bootstrap pairing = %d, want 302", rec.Code)
+	}
+	cookie := rec.Result().Cookies()[0]
+	authed := map[string]string{"Cookie": authCookieName + "=" + cookie.Value, "Content-Type": "application/json"}
+
+	rec = do(app, http.MethodPost, "/api/pairing", "{}", authed)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("mint = %d %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Code string `json:"code"`
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil || resp.Code == "" {
+		t.Fatalf("decode mint response: %v (%s)", err, rec.Body.String())
+	}
+	if resp.Path != "/auth/connect/"+resp.Code {
+		t.Errorf("path = %q, want /auth/connect/%s", resp.Path, resp.Code)
+	}
+
+	// The minted code trades for a session like any startup code.
+	rec = do(app, http.MethodGet, resp.Path, "", nil)
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/" {
+		t.Fatalf("minted pairing = %d → %q, want 302 → /", rec.Code, rec.Header().Get("Location"))
+	}
+	// One-time: burning it again is refused.
+	if rec := do(app, http.MethodGet, resp.Path, "", nil); rec.Code != http.StatusForbidden {
+		t.Fatalf("reused minted code = %d, want 403", rec.Code)
+	}
+}
+
+func TestPairingMintDisabledWithoutAuth(t *testing.T) {
+	app, _ := newTestAppAuth(t, "")
+	rec := do(app, http.MethodPost, "/api/pairing", "{}", jsonHeaders)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("mint without auth = %d, want 400", rec.Code)
 	}
 }
 

@@ -135,6 +135,7 @@ code { font: 400 11px var(--mono); color: var(--ink-2); }
 .modalcard label { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; color: var(--ink-2); font-size: 11px; }
 .modalcard label[hidden], .modalcard .hint[hidden] { display: none; }
 .modalactions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 16px; }
+#pairingLinkInput { margin-top: 12px; font: 400 11px var(--mono); }
 .modalactions .spacer { flex: 1; }
 .modalactions .go { flex: 0 0 auto; padding: 7px 16px; }
 .checks { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 5px; }

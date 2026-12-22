@@ -115,6 +115,7 @@ func (a *App) routes() {
 	// form, and the form's POST. Both are reachable without a session;
 	// the Host guard still applies to them.
 	m.HandleFunc("GET /auth/connect/{code}", a.authConnect)
+	m.HandleFunc("POST /api/pairing", a.authPairing)
 	m.HandleFunc(authLoginPath, a.authLogin)
 
 	m.HandleFunc("GET /media/{session}/{path...}", a.media)

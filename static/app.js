@@ -1268,6 +1268,29 @@ function bindChrome() {
   $("newSession").onclick = () => { closePopmenus(); openSessionModal("new"); };
   $("duplicateSession").onclick = () => { closePopmenus(); openSessionModal("duplicate"); };
   $("deleteSession").onclick = () => { closePopmenus(); deleteSession(); };
+  $("pairingLinkBtn").onclick = async () => {
+    closePopmenus();
+    try {
+      const data = await api("/api/pairing", {});
+      $("pairingLinkInput").value = `${location.origin}${data.path}`;
+      $("pairingModal").hidden = false;
+      $("pairingLinkInput").focus();
+      $("pairingLinkInput").select();
+    } catch (err) {
+      toast(err.message, { kind: "error" });
+    }
+  };
+  $("copyPairing").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($("pairingLinkInput").value);
+      toast("Pairing link copied.");
+    } catch {
+      $("pairingLinkInput").focus();
+      $("pairingLinkInput").select();
+      toast("Copy is unavailable here — the link is selected, copy it manually.", { kind: "error" });
+    }
+  };
+  $("closePairing").onclick = () => { $("pairingModal").hidden = true; };
   $("cancelSession").onclick = () => { $("sessionModal").hidden = true; };
   $("confirmSession").onclick = confirmSessionModal;
   $("sessionNameInput").addEventListener("keydown", (e) => { if (e.key === "Enter") confirmSessionModal(); });
