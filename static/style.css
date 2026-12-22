@@ -218,9 +218,20 @@ input[type=number], #extraArgs { font-family: var(--mono); }
 .fields label em { font-style: normal; font-size: 10px; color: var(--ink-3); opacity: 0.85; }
 div.cmd { display: flex; gap: 8px; align-items: center; }
 .lora-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-top: 9px; }
+.lora-name { color: var(--ink-2); font: 400 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lora-name.empty { color: var(--ink-3); font-style: italic; font-family: var(--sans); }
 .lora-strength-ctl { display: flex; align-items: center; gap: 6px; }
 .lora-strength-ctl input[type=range] { width: 110px; margin: 0; }
 .lora-strength-ctl input.lora-strength { width: 64px; }
+.lora-browse-pathrow { display: flex; gap: 6px; align-items: center; margin-top: 12px; }
+.lora-browse-pathrow input { flex: 1; min-width: 0; font: 400 11px var(--mono); }
+.lora-browse-list { list-style: none; margin: 10px 0 0; padding: 4px; max-height: 320px; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); }
+.lora-browse-list li { padding: 6px 8px; font-size: 12px; color: var(--ink-2); cursor: pointer; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lora-browse-list li:hover { background: var(--raised-2); color: var(--ink); }
+.lora-browse-list li.dir::before { content: "📁 "; }
+.lora-browse-list li.file::before { content: "📄 "; }
+.lora-browse-list li.empty { color: var(--ink-3); cursor: default; font-style: italic; }
+.lora-browse-list li.empty:hover { background: transparent; }
 .labelfield.extra { margin-top: 12px; }
 .resolution-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: end; margin-top: 10px; }
 .size-select { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 11px; color: var(--ink-3); }

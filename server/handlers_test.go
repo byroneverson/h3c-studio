@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -254,55 +256,72 @@ func TestUploadSanitizesName(t *testing.T) {
 	}
 }
 
-func TestLoraUpload(t *testing.T) {
-	app, cfg := newTestApp(t, false)
-	headers := map[string]string{"X-Filename": "%3Cbad%20name%3E.safetensors"}
-	rec := do(app, http.MethodPost, "/api/lora?session=s1", "weightdata", headers)
+func TestLoraBrowse(t *testing.T) {
+	app, _ := newTestApp(t, false)
+	dir := t.TempDir()
+	for _, d := range []string{"shards", "beta dir", ".hiddendir"} {
+		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"turbo.safetensors", "Alpha.SAFETENSORS", "notes.txt", ".hidden.safetensors", "run.sh"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A symlinked shard directory must list as a directory.
+	if err := os.Symlink(filepath.Join(dir, "shards"), filepath.Join(dir, "linkdir")); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := do(app, http.MethodGet, "/api/lora/browse?path="+url.QueryEscape(dir), "", nil)
 	if rec.Code != http.StatusOK {
-		t.Fatalf("lora upload = %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("browse = %d %s", rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		Path string `json:"path"`
+		Path      string           `json:"path"`
+		Parent    string           `json:"parent"`
+		Entries   []map[string]any `json:"entries"`
+		Truncated bool             `json:"truncated"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode response: %v (%s)", err, rec.Body.String())
+		t.Fatalf("decode: %v (%s)", err, rec.Body.String())
 	}
-	if !strings.HasPrefix(resp.Path, "loras/") || strings.ContainsAny(resp.Path, "<>= ()") {
-		t.Fatalf("lora path %q", resp.Path)
+	if resp.Path != dir || resp.Parent != filepath.Dir(dir) {
+		t.Errorf("path/parent = %q/%q, want %q/%q", resp.Path, resp.Parent, dir, filepath.Dir(dir))
 	}
-	inputs, _ := cfg.SessionSubdir("s1", "inputs")
-	if !FileExists(filepath.Join(inputs, resp.Path)) {
-		t.Fatalf("uploaded lora missing at %s", resp.Path)
-	}
-	// The returned relative path must satisfy loraPathErrors as-is.
-	body := `{"session_name":"s1","mode":"text","prompt":"x","width":512,"height":512,"frames":22,"steps":4,"layers":50,"reuse":1,"loras":[{"path":"` + resp.Path + `"}]}`
-	rec = do(app, http.MethodPost, "/api/command", body, jsonHeaders)
-	var cmd struct {
-		Errors []string `json:"errors"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &cmd); err != nil || len(cmd.Errors) != 0 {
-		t.Fatalf("uploaded lora failed validation: %d %s", rec.Code, rec.Body.String())
-	}
-	// Only .safetensors uploads are accepted.
-	if rec := do(app, http.MethodPost, "/api/lora?session=s1", "x", map[string]string{"X-Filename": "run.sh"}); rec.Code == http.StatusOK {
-		t.Fatal("accepted a non-safetensors upload")
-	}
-	// A duplicate name must not clobber the first upload.
-	rec = do(app, http.MethodPost, "/api/lora?session=s1", "otherdata", headers)
-	var second struct {
-		Path string `json:"path"`
-	}
-	_ = json.Unmarshal(rec.Body.Bytes(), &second)
-	if rec.Code != http.StatusOK || second.Path == "" || second.Path == resp.Path {
-		t.Fatalf("duplicate lora upload = %d %s", rec.Code, rec.Body.String())
-	}
-	if !FileExists(filepath.Join(inputs, resp.Path)) || !FileExists(filepath.Join(inputs, second.Path)) {
-		t.Fatal("duplicate upload clobbered the first file")
-	}
-	// LoRA weights must not appear in the reference library.
-	for _, item := range cfg.ListInputs("s1") {
-		if strings.HasSuffix(item.Name, ".safetensors") {
-			t.Fatalf("lora file %q polluted the inputs library", item.Name)
+	gotDirs, gotFiles := []string{}, []string{}
+	for _, e := range resp.Entries {
+		name := e["name"].(string)
+		if e["dir"].(bool) {
+			gotDirs = append(gotDirs, name)
+		} else {
+			gotFiles = append(gotFiles, name)
 		}
+	}
+	// Dirs first, alpha within each kind; symlinked dirs count as dirs.
+	wantDirs := []string{"beta dir", "linkdir", "shards"}
+	wantFiles := []string{"Alpha.SAFETENSORS", "turbo.safetensors"}
+	if !reflect.DeepEqual(gotDirs, wantDirs) || !reflect.DeepEqual(gotFiles, wantFiles) {
+		t.Errorf("entries = dirs %v files %v, want dirs %v files %v", gotDirs, gotFiles, wantDirs, wantFiles)
+	}
+
+	// A pasted .safetensors file resolves straight to a selection…
+	rec = do(app, http.MethodGet, "/api/lora/browse?path="+url.QueryEscape(filepath.Join(dir, "turbo.safetensors")), "", nil)
+	var fileResp struct {
+		File string `json:"file"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &fileResp); err != nil || rec.Code != http.StatusOK || fileResp.File != filepath.Join(dir, "turbo.safetensors") {
+		t.Errorf("browse a .safetensors file = %d %s, want 200 with file=%s", rec.Code, rec.Body.String(), filepath.Join(dir, "turbo.safetensors"))
+	}
+	// …but other files, relatives, and missing paths are refused.
+	if rec := do(app, http.MethodGet, "/api/lora/browse?path="+url.QueryEscape(filepath.Join(dir, "notes.txt")), "", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("browse a plain file = %d, want 400", rec.Code)
+	}
+	if rec := do(app, http.MethodGet, "/api/lora/browse?path=relative/thing", "", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("browse a relative path = %d, want 400", rec.Code)
+	}
+	if rec := do(app, http.MethodGet, "/api/lora/browse?path="+url.QueryEscape(filepath.Join(dir, "missing")), "", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("browse a missing dir = %d, want 400", rec.Code)
 	}
 }

@@ -213,10 +213,8 @@
         </div>
         <div class="cmd">
           <button type="button" id="add-lora-btn">Add +</button>
-          <button type="button" class="ghost sm" id="loraPathBtn" title="Add an empty row to type or paste a path">Add by path</button>
-          <input type="file" id="loraFile" accept=".safetensors" multiple hidden>
         </div>
-        <p class="hint">Add + uploads .safetensors files into the session (they land in inputs/loras/); Add by path is for absolute paths or directories of safetensors shards, which resolve relative to the session's inputs/ folder. Strength scales the merge — 0 skips the LoRA. Tested with minimax_h3_turbo_v4_step600.safetensors, which pairs with ~8-step renders.</p>
+        <p class="hint">Add + browses this machine for a .safetensors file or a folder of safetensors shards — LoRAs are used in place, nothing is copied. Each row shows just the name; hover it for the full path. Strength scales the merge — 0 skips the LoRA. Tested with minimax_h3_turbo_v4_step600.safetensors, which pairs with ~8-step renders.</p>
       </div>
 
       <div class="block">
@@ -226,15 +224,13 @@
         </div>
         <div class="cmd">
           <button type="button" id="add-lup-lora-btn">Add +</button>
-          <button type="button" class="ghost sm" id="lupLoraPathBtn" title="Add an empty row to type or paste a path">Add by path</button>
-          <input type="file" id="lupLoraFile" accept=".safetensors" multiple hidden>
         </div>
         <p class="hint">A separate LoRA set applied after the latent upscale transition — only used when the latent upscaler is enabled. Same shape as LoRAs; when identical to the LoRA set above, the engine reuses the resident merged weights.</p>
       </div>
 
       <template id="lora-row-template">
           <div class="lora-row">
-              <input type="text" class="lora-path" placeholder="Path to .safetensors file or shard directory" autocomplete="off">
+              <span class="lora-name" title=""></span>
               <span class="lora-strength-ctl">
                   <input type="range" class="lora-strength-range" min="0" max="2" step="0.05" value="1" aria-label="LoRA strength (slider)">
                   <input type="number" class="lora-strength" min="0" max="2" step="0.05" value="1.0" aria-label="LoRA strength">
@@ -427,6 +423,23 @@
     <div class="modalactions">
       <button class="ghost" id="closePairing" type="button">Close</button>
       <button class="go" id="copyPairing" type="button">Copy</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="loraBrowseModal" hidden>
+  <div class="modalcard wide" role="dialog" aria-modal="true" aria-labelledby="loraBrowseTitle">
+    <h2 id="loraBrowseTitle">Choose a LoRA</h2>
+    <p class="hint">Used in place — nothing is copied. Click a folder to open it, click a .safetensors file to choose it, or paste a path (absolute or starting with ~) and press Enter.</p>
+    <div class="lora-browse-pathrow">
+      <button class="ghost sm" id="loraBrowseUp" type="button" title="Up one level">↑</button>
+      <input id="loraBrowsePath" type="text" autocomplete="off" spellcheck="false">
+    </div>
+    <ul class="lora-browse-list" id="loraBrowseList"></ul>
+    <div class="modalactions">
+      <button class="ghost" id="loraBrowseCancel" type="button">Cancel</button>
+      <span class="spacer"></span>
+      <button class="go" id="loraBrowseFolder" type="button">Use this folder</button>
     </div>
   </div>
 </div>

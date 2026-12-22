@@ -329,17 +329,19 @@ function renderLoraSet(containerId, loras, addBtnId) {
     loras.forEach((lora, index) => {
         const template = document.getElementById("lora-row-template");
         const clone = template.content.cloneNode(true);
-        const pathInput = clone.querySelector(".lora-path");
+        const nameEl = clone.querySelector(".lora-name");
         const rangeInput = clone.querySelector(".lora-strength-range");
         const strengthInput = clone.querySelector(".lora-strength");
-        pathInput.value = lora.path || "";
+        // Show just the name — file without its .safetensors extension, or
+        // the folder name — with the full path on hover. The path itself is
+        // never edited in place; Remove + Add again is the fix for a typo.
+        const name = loraDisplayName(lora.path);
+        nameEl.textContent = name || "No LoRA selected";
+        nameEl.classList.toggle("empty", !name);
+        nameEl.title = lora.path || "";
         const strength = lora.strength ?? 1.0;
         rangeInput.value = strength;
         strengthInput.value = strength;
-        pathInput.addEventListener("input", (e) => {
-            loras[index].path = e.target.value;
-            sync();
-        });
         rangeInput.addEventListener("input", (e) => {
             const v = parseFloat(e.target.value) || 0;
             strengthInput.value = v;
@@ -368,40 +370,79 @@ function renderLoraSet(containerId, loras, addBtnId) {
     }
 }
 
-// Wire one LoRA set's controls: "Add +" opens the OS file picker (which
-// uploads .safetensors files), "Add by path" adds a blank row for manual
-// entry (absolute paths, shard directories).
-function bindLoraControls(fileInputId, addBtnId, pathBtnId, key) {
-    document.getElementById(addBtnId).addEventListener("click", () => {
-        document.getElementById(fileInputId).click();
-    });
-    document.getElementById(pathBtnId).addEventListener("click", () => {
-        if (!state[key]) state[key] = [];
-        state[key].push({ path: "", strength: 1.0 });
-        renderLoras();
-    });
-    document.getElementById(fileInputId).addEventListener("change", (e) => {
-        uploadLoras([...e.target.files], key);
-        e.target.value = "";
-    });
+// loraDisplayName reduces a LoRA path to its row label: the file name
+// without .safetensors, or the folder name for a shard directory.
+function loraDisplayName(path) {
+    if (!path) return "";
+    const trimmed = path.replace(/\/+$/, "");
+    const base = trimmed.slice(trimmed.lastIndexOf("/") + 1) || trimmed;
+    return base.replace(/\.safetensors$/i, "");
 }
 
-// Upload each picked file as a LoRA and append a row pointing at it with
-// the default strength. Follows the uploadFiles pattern for /api/upload.
-async function uploadLoras(files, key) {
-    for (const file of files) {
-        try {
-            const res = await fetch(`/api/lora?session=${encodeURIComponent(state.session)}`, {
-                method: "POST", headers: { "X-Filename": encodeURIComponent(file.name) }, body: file,
-            });
-            const data = await res.json().catch(() => ({}));
-            if (!res.ok || data.error) throw new Error(data.error || `upload failed (HTTP ${res.status})`);
-            if (!state[key]) state[key] = [];
-            state[key].push({ path: data.path, strength: 1.0 });
-        } catch (err) {
-            toast(`${file.name}: ${err.message}`, { kind: "error" });
-        }
+/* ── LoRA browse: pick a file or a folder, used in place ─────────── */
+
+let loraBrowseKey = "loras"; // which set the picker is filling
+let loraBrowsePath = "";     // last visited directory ("" → server default: home)
+let loraBrowseParent = "";
+
+async function openLoraBrowse(key) {
+    loraBrowseKey = key;
+    await loraBrowseGo(loraBrowsePath);
+    $("loraBrowseModal").hidden = false;
+}
+
+async function loraBrowseGo(path) {
+    let data;
+    try {
+        data = path
+            ? await api(`/api/lora/browse?path=${encodeURIComponent(path)}`)
+            : await api("/api/lora/browse");
+    } catch (err) {
+        toast(err.message, { kind: "error" });
+        return;
     }
+    // A pasted .safetensors file resolves straight to a selection.
+    if (data.file) {
+        selectLoraBrowse(data.file);
+        return;
+    }
+    loraBrowsePath = data.path;
+    loraBrowseParent = data.parent || "";
+    $("loraBrowsePath").value = data.path;
+    $("loraBrowseUp").disabled = !data.parent;
+    const list = $("loraBrowseList");
+    list.innerHTML = "";
+    for (const entry of data.entries) {
+        const li = document.createElement("li");
+        li.className = entry.dir ? "dir" : "file";
+        li.textContent = entry.name;
+        li.title = entry.path;
+        li.addEventListener("click", () => {
+            if (entry.dir) loraBrowseGo(entry.path);
+            else selectLoraBrowse(entry.path);
+        });
+        list.appendChild(li);
+    }
+    if (!data.entries.length) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "No .safetensors files or folders here";
+        list.appendChild(li);
+    }
+    if (data.truncated) {
+        const li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "…list truncated — paste the full path instead";
+        list.appendChild(li);
+    }
+}
+
+// selectLoraBrowse appends the chosen path (file or folder) to the set the
+// picker was opened for. Nothing is copied — the path goes to h3 as-is.
+function selectLoraBrowse(path) {
+    if (!state[loraBrowseKey]) state[loraBrowseKey] = [];
+    state[loraBrowseKey].push({ path, strength: 1.0 });
+    $("loraBrowseModal").hidden = true;
     sync();
     renderLoras();
 }
@@ -1237,8 +1278,19 @@ function bindForm() {
   $("anchorLast").onclick = () => { state.last = null; renderAnchors(); renderLibrary(); sync(); };
 
   $("file").addEventListener("change", (e) => { uploadFiles([...e.target.files]); e.target.value = ""; });
-  bindLoraControls("loraFile", "add-lora-btn", "loraPathBtn", "loras");
-  bindLoraControls("lupLoraFile", "add-lup-lora-btn", "lupLoraPathBtn", "lupLoras");
+  $("add-lora-btn").onclick = () => openLoraBrowse("loras");
+  $("add-lup-lora-btn").onclick = () => openLoraBrowse("lupLoras");
+  $("loraBrowseUp").onclick = () => { if (loraBrowseParent) loraBrowseGo(loraBrowseParent); };
+  $("loraBrowseCancel").onclick = () => { $("loraBrowseModal").hidden = true; };
+  $("loraBrowseFolder").onclick = () => { if (loraBrowsePath) selectLoraBrowse(loraBrowsePath); };
+  $("loraBrowsePath").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    const v = $("loraBrowsePath").value.trim();
+    if (!v) return;
+    // The server expands ~, lists directories, and resolves a pasted
+    // .safetensors file straight to a selection.
+    loraBrowseGo(v);
+  });
   const drop = $("drop");
   ["dragenter", "dragover"].forEach((type) => drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((type) => drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.remove("over"); }));

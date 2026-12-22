@@ -70,7 +70,7 @@ func (a *App) guard(r *http.Request) (int, string) {
 	} else if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
 		return http.StatusForbidden, "cross-site request refused"
 	}
-	if r.URL.Path == "/api/upload" || r.URL.Path == "/api/lora" {
+	if r.URL.Path == "/api/upload" {
 		if r.Header.Get("X-Filename") == "" {
 			return http.StatusBadRequest, "X-Filename header is required"
 		}
@@ -124,7 +124,7 @@ func (a *App) routes() {
 	m.HandleFunc("GET /sthumb/{path...}", a.sessionsThumb)
 
 	m.HandleFunc("POST /api/upload", a.upload)
-	m.HandleFunc("POST /api/lora", a.loraUpload)
+	m.HandleFunc("GET /api/lora/browse", a.loraBrowse)
 	m.HandleFunc("POST /api/render", a.render)
 	m.HandleFunc("POST /api/command", a.command)
 	m.HandleFunc("POST /api/estimate", a.estimate)
@@ -852,22 +852,93 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	a.mediaResult(w, session, name, err)
 }
 
-// loraUpload stores a LoRA weight file and returns its session-relative
-// path for the UI to drop straight into a LoRA row. Unlike /api/upload it
-// does not return an inputs listing — LoRA weights live in inputs/loras/
-// and are deliberately absent from the reference library.
-func (a *App) loraUpload(w http.ResponseWriter, r *http.Request) {
-	session := a.sessionOrLast(sessionParam(r))
-	original, err := url.PathUnescape(r.Header.Get("X-Filename"))
-	if err != nil {
-		original = r.Header.Get("X-Filename")
+// loraBrowse lists a filesystem directory for the LoRA picker: subfolders
+// and .safetensors files (h3 accepts either — a weight file or a directory
+// of shards). LoRAs are used in place: the picker only ever returns paths,
+// nothing is copied into the session. Dotfiles are skipped and symlinks are
+// followed (the model tree relies on them); the listing is capped so a huge
+// directory can't flood the response.
+func (a *App) loraBrowse(w http.ResponseWriter, r *http.Request) {
+	target := strings.TrimSpace(r.URL.Query().Get("path"))
+	home, _ := os.UserHomeDir()
+	switch {
+	case target == "" || target == "~":
+		target = home
+	case strings.HasPrefix(target, "~/"):
+		target = filepath.Join(home, target[2:])
 	}
-	name, err := a.cfg.SaveLora(session, original, r.Body)
-	if err != nil {
-		writeError(w, http.StatusBadRequest, err)
+	if !filepath.IsAbs(target) {
+		writeError(w, http.StatusBadRequest, errors.New("path must be absolute or start with ~"))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"path": name})
+	info, err := os.Stat(target) // follows symlinks
+	if err != nil {
+		writeError(w, http.StatusBadRequest, fmt.Errorf("%s does not exist", target))
+		return
+	}
+	if !info.IsDir() {
+		if !strings.EqualFold(filepath.Ext(target), ".safetensors") {
+			writeError(w, http.StatusBadRequest, fmt.Errorf("%s is not a directory", target))
+			return
+		}
+		// A pasted weight file resolves straight to a selection; the
+		// listing of its folder rides along for the UI.
+		dir := filepath.Dir(target)
+		entries, truncated := loraBrowseEntries(dir)
+		writeJSON(w, http.StatusOK, map[string]any{
+			"path": dir, "parent": filepath.Dir(dir),
+			"entries": entries, "truncated": truncated, "file": target,
+		})
+		return
+	}
+	entries, truncated := loraBrowseEntries(target)
+	parent := ""
+	if p := filepath.Dir(target); p != target {
+		parent = p
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"path": target, "parent": parent, "entries": entries, "truncated": truncated,
+	})
+}
+
+// loraBrowseLimit caps one directory listing.
+const loraBrowseLimit = 1000
+
+func loraBrowseEntries(dir string) (entries []map[string]any, truncated bool) {
+	items, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, false
+	}
+	dirs := []map[string]any{}
+	files := []map[string]any{}
+	for _, item := range items {
+		name := item.Name()
+		if strings.HasPrefix(name, ".") {
+			continue
+		}
+		full := filepath.Join(dir, name)
+		info, err := os.Stat(full) // follow symlinks: a symlinked shard dir is a dir
+		if err != nil {
+			continue
+		}
+		switch {
+		case info.IsDir():
+			dirs = append(dirs, map[string]any{"name": name, "path": full, "dir": true})
+		case strings.EqualFold(filepath.Ext(name), ".safetensors"):
+			files = append(files, map[string]any{"name": name, "path": full, "dir": false})
+		}
+	}
+	byName := func(a, b map[string]any) bool {
+		return strings.ToLower(a["name"].(string)) < strings.ToLower(b["name"].(string))
+	}
+	sort.Slice(dirs, func(i, j int) bool { return byName(dirs[i], dirs[j]) })
+	sort.Slice(files, func(i, j int) bool { return byName(files[i], files[j]) })
+	entries = append(entries, dirs...)
+	entries = append(entries, files...)
+	if len(entries) > loraBrowseLimit {
+		entries, truncated = entries[:loraBrowseLimit], true
+	}
+	return entries, truncated
 }
 
 func (a *App) frame(w http.ResponseWriter, r *http.Request) {

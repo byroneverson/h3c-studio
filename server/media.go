@@ -444,33 +444,6 @@ func (c *Config) SaveUpload(session, original string, body io.Reader) (string, e
 	return filepath.Base(dst), nil
 }
 
-// SaveLora streams a request body into inputs/loras/ under a sanitized name
-// and returns the session-relative path ("loras/<name>") that the LoRA
-// validation and config writers resolve against inputs/. LoRA weights are
-// deliberately not part of inputKinds — they must not show up in the
-// reference library, which only lists media files.
-func (c *Config) SaveLora(session, original string, body io.Reader) (string, error) {
-	inputs, err := c.SessionSubdir(session, "inputs")
-	if err != nil {
-		return "", err
-	}
-	lorasDir := filepath.Join(inputs, "loras")
-	if err := os.MkdirAll(lorasDir, 0o755); err != nil {
-		return "", err
-	}
-	original = filepath.Base(original)
-	ext := strings.ToLower(filepath.Ext(original))
-	if ext != ".safetensors" {
-		return "", fmt.Errorf("LoRA files must be .safetensors (got %q)", ext)
-	}
-	stem := safeStem(strings.TrimSuffix(original, filepath.Ext(original)))
-	dst, err := streamUpload(lorasDir, stem, ext, body)
-	if err != nil {
-		return "", err
-	}
-	return "loras/" + filepath.Base(dst), nil
-}
-
 // mp4Finalized reports whether an MP4's top-level boxes are complete and
 // include moov — i.e. the muxer has finished writing it.
 func mp4Finalized(path string) bool {
