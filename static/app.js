@@ -9,6 +9,40 @@ const QUALITY = [
   ["Reference", { steps: 50, layers: 50, reuse: 1, token: false }],
 ];
 const INTERNAL_SCALES = [1, 0.75, 0.625];
+
+// The int8 controls gated by GPU tensor-ops support: h3 runs them only on
+// apple10-family (M5+) silicon and silently ignores them everywhere else,
+// so on older GPUs the UI unchecks and disables them rather than pretend
+// they apply. An unknown device (probe failed) leaves them alone — h3's
+// runtime gate is the backstop.
+const INT8_CONTROL_IDS = [
+  "use_int8_row_fc2", "use_int8_mlp", "use_int8_qkv", "use_int8_attention_out",
+  "use_int8_head_major_attention_out", "use_int8_fused_inputs", "use_int8_fused_qkv_rope",
+  "use_int8_vector_qkv_rms", "use_int8_cached_scales", "use_int8_fc1_known_k",
+  "use_int8_128t_quantizer",
+];
+
+function preTensorOpsGPU() {
+  const dev = state.device || {};
+  return !!dev.known && (dev.family || 0) < 10;
+}
+
+function applyDeviceGating() {
+  const pre = preTensorOpsGPU();
+  for (const id of INT8_CONTROL_IDS) {
+    const el = $(id);
+    if (!el) continue;
+    el.disabled = pre;
+    if (pre) el.checked = false;
+  }
+  const hint = $("int8Hint");
+  if (hint) {
+    hint.hidden = !pre;
+    if (pre) hint.textContent = `Needs an M5-class GPU — ignored on ${state.device.name || "this machine"}.`;
+  }
+  const routesHint = $("int8RoutesHint");
+  if (routesHint) routesHint.hidden = pre;
+}
 const THEME_KEY = "h3studio-theme";
 const NOTIFY_KEY = "h3studio-notify";
 
@@ -230,7 +264,9 @@ function restore(p) {
   $("veda_sparsity").value = p.veda_sparsity > 0 ? p.veda_sparsity : 0.9;
   $("veda_reference_sparsity").value = p.veda_reference_sparsity || 0;
   syncSparseVisibility();
-  $("use_int8_row_fc2").checked = !!p.use_int8_row_fc2;
+  // Row FC2 defaults on where the engine can run it (M5+); an explicit
+  // saved value always wins. Pre-M5 hosts are forced off below.
+  $("use_int8_row_fc2").checked = p.use_int8_row_fc2 ?? true;
   $("ssdStreaming").checked = !!p.ssd_streaming;
   $("previewToggle").checked = p.preview !== false;
   $(p.previewAllFrames ? "previewModeAll" : "previewModeSingle").checked = true;
@@ -260,6 +296,7 @@ function restore(p) {
   $("use_int8_cached_scales").checked = p.use_int8_cached_scales ?? true;
   $("use_int8_fc1_known_k").checked = p.use_int8_fc1_known_k ?? true;
   $("use_int8_128t_quantizer").checked = p.use_int8_128t_quantizer ?? true;
+  applyDeviceGating();
   const refs = Array.isArray(ui.refs) ? ui.refs : Array.isArray(p.refs) ? p.refs : [];
   state.refs = refs.map((ref, i) => ({
     id: ref.id || `${Date.now()}-${i}`, name: ref.name, kind: ref.kind,
@@ -1409,6 +1446,8 @@ async function init() {
     toast("ffmpeg/ffprobe not found — thumbnails, frame extraction and the timeline won't work.", { kind: "error", hint: "Install with `brew install ffmpeg`, or set H3_FFMPEG / H3_FFPROBE." });
   }
   if (!cfg.model_info.has_fl2va || !cfg.model_info.h3_runs) openModelModal(false);
+  state.device = (cfg.model_info || {}).device || {};
+  applyDeviceGating();
   await activateSession(cfg.session);
 }
 

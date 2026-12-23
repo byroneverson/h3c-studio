@@ -28,9 +28,10 @@ type Options struct {
 }
 
 type Config struct {
-	mu    sync.RWMutex
-	h3    string
-	model string
+	mu     sync.RWMutex
+	h3     string
+	model  string
+	device DeviceInfo // set once at startup by DetectDevice; read without locking
 
 	Root         string
 	Sessions     string
@@ -172,7 +173,7 @@ func (c *Config) EnsureSession(name string) (string, error) {
 	}
 	setting := filepath.Join(dir, "setting.json")
 	if !FileExists(setting) {
-		if err := writeJSONAtomic(setting, defaultSessionSettings(filepath.Base(dir))); err != nil {
+		if err := writeJSONAtomic(setting, c.defaultSessionSettings(filepath.Base(dir))); err != nil {
 			return "", err
 		}
 	}
@@ -318,24 +319,27 @@ func (c *Config) Auth() *Auth { return c.auth }
 
 func (c *Config) Addr() string { return net.JoinHostPort(c.Host, strconv.Itoa(c.Port)) }
 
-func defaultSessionSettings(name string) map[string]any {
+func (c *Config) defaultSessionSettings(name string) map[string]any {
 	return map[string]any{
-		"session_name":          safeStem(name),
-		"label":                 "",
-		"prompt":                "",
-		"prompt_doc":            []any{map[string]any{"type": "text", "value": ""}},
-		"mode":                  "ref",
-		"width":                 512,
-		"height":                512,
-		"frames":                22,
-		"steps":                 4,
-		"layers":                50,
-		"reuse":                 1,
-		"core_reuse":            1,
-		"seed":                  42,
-		"run_mode":              "oneshot",
-		"token_reduction":       false,
-		"use_int8_row_fc2":      false,
+		"session_name":    safeStem(name),
+		"label":           "",
+		"prompt":          "",
+		"prompt_doc":      []any{map[string]any{"type": "text", "value": ""}},
+		"mode":            "ref",
+		"width":           512,
+		"height":          512,
+		"frames":          22,
+		"steps":           4,
+		"layers":          50,
+		"reuse":           1,
+		"core_reuse":      1,
+		"seed":            42,
+		"run_mode":        "oneshot",
+		"token_reduction": false,
+		// The fast int8 FC2 path: on by default only where h3 can run it
+		// (apple10 / M5+ tensor ops); everywhere else the engine ignores
+		// it, so a fresh session never asks for what it cannot use.
+		"use_int8_row_fc2":      c.device.TensorOps(),
 		"ssd_streaming":         false,
 		"refs":                  []any{},
 		"dev_zero_copy_weights": "0",

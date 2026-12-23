@@ -325,3 +325,36 @@ func TestLoraBrowse(t *testing.T) {
 		t.Errorf("browse a missing dir = %d, want 400", rec.Code)
 	}
 }
+
+func TestParseRenderTensorOpsGate(t *testing.T) {
+	app, _ := newTestApp(t, false)
+	body := map[string]any{
+		"session_name": "s1", "mode": "text", "prompt": "x",
+		"width": 512, "height": 512, "frames": 22, "steps": 4, "layers": 50, "reuse": 1,
+	}
+	// A known M1 Max: Metal 4 API yes, tensor ops no — row FC2 gated.
+	app.cfg.device = DeviceInfo{Known: true, Family: 7, Metal4: true}
+	p, errs := app.parseRender(body)
+	if len(errs) != 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	if !p.NoTensorOpsGPU {
+		t.Error("a known pre-apple10 host must gate row FC2")
+	}
+	// An M5 host: tensor ops available — no gating.
+	app.cfg.device = DeviceInfo{Known: true, Family: 10}
+	p, errs = app.parseRender(body)
+	if len(errs) != 0 {
+		t.Fatalf("parse errors: %v", errs)
+	}
+	if p.NoTensorOpsGPU {
+		t.Error("an M5 host must not gate row FC2")
+	}
+	// Unknown device (probe failed): leave the flag alone — h3's own
+	// runtime gate is the backstop.
+	app.cfg.device = DeviceInfo{}
+	p, _ = app.parseRender(body)
+	if p.NoTensorOpsGPU {
+		t.Error("an unknown device must not gate row FC2")
+	}
+}

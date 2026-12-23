@@ -40,23 +40,29 @@ type Lora struct {
 
 // RenderParams is the render request the UI sends (and setting.json stores).
 type RenderParams struct {
-	Session               string   `json:"session_name"`
-	Label                 string   `json:"label"`
-	Mode                  string   `json:"mode"` // "ref" | "anchor" | "text"
-	Prompt                string   `json:"prompt"`
-	Width                 int      `json:"width"`
-	Height                int      `json:"height"`
-	RenderWidth           int      `json:"render_width"`
-	RenderHeight          int      `json:"render_height"`
-	Frames                int      `json:"frames"`
-	Steps                 int      `json:"steps"`
-	Layers                int      `json:"layers"`
-	Reuse                 int      `json:"reuse"`
-	CoreReuse             int      `json:"core_reuse"`
-	Seed                  int64    `json:"seed"`
-	TokenReduction        bool     `json:"token_reduction"`
-	SSDStreaming          bool     `json:"ssd_streaming"`
-	UseInt8RowFC2         bool     `json:"use_int8_row_fc2"`
+	Session        string `json:"session_name"`
+	Label          string `json:"label"`
+	Mode           string `json:"mode"` // "ref" | "anchor" | "text"
+	Prompt         string `json:"prompt"`
+	Width          int    `json:"width"`
+	Height         int    `json:"height"`
+	RenderWidth    int    `json:"render_width"`
+	RenderHeight   int    `json:"render_height"`
+	Frames         int    `json:"frames"`
+	Steps          int    `json:"steps"`
+	Layers         int    `json:"layers"`
+	Reuse          int    `json:"reuse"`
+	CoreReuse      int    `json:"core_reuse"`
+	Seed           int64  `json:"seed"`
+	TokenReduction bool   `json:"token_reduction"`
+	SSDStreaming   bool   `json:"ssd_streaming"`
+	UseInt8RowFC2  bool   `json:"use_int8_row_fc2"`
+	// NoTensorOpsGPU is set server-side (json:"-": never from a client)
+	// when the startup probe identified a known pre-apple10 GPU: h3
+	// ignores every int8 route there, and row FC2 — whose only effect is
+	// inside the tensor-op int8 MLP, and which h3 rejects outright on
+	// GPUs without the Metal 4 API family — must not be requested.
+	NoTensorOpsGPU        bool     `json:"-"`
 	Sparse                string   `json:"sparse"` // "off", "sol" or "veda"
 	SolTau                float32  `json:"sol_tau"`
 	SolMinTokens          int      `json:"sol_min_tokens"`
@@ -557,7 +563,10 @@ func writeConfigJson(p RenderParams, model, inputs, output, ffmpeg, ffprobe stri
 		SSDStreaming:   p.SSDStreaming,
 		// The engine treats SSD streaming + int8 row FC2 as mutually
 		// exclusive (the REPL refuses the combination); mirror that here.
-		UseInt8RowFC2:         p.UseInt8RowFC2 && !p.SSDStreaming,
+		// Row FC2 is also dropped on known pre-apple10 hosts, where the
+		// engine ignores the int8 surface and would reject the flag
+		// outright on GPUs without the Metal 4 API family.
+		UseInt8RowFC2:         p.UseInt8RowFC2 && !p.SSDStreaming && !p.NoTensorOpsGPU,
 		Sparse:                p.Sparse,
 		SolTau:                p.SolTau,
 		SolMinTokens:          p.SolMinTokens,
@@ -731,7 +740,7 @@ func BuildInteractiveCommands(p RenderParams, inputs, outputs string) []string {
 	commands = append(commands,
 		"!token-reduction "+onOff(p.TokenReduction),
 		"!ssd-streaming "+onOff(p.SSDStreaming),
-		"!use-int8-row-fc2 "+onOff(p.UseInt8RowFC2 && !p.SSDStreaming),
+		"!use-int8-row-fc2 "+onOff(p.UseInt8RowFC2 && !p.SSDStreaming && !p.NoTensorOpsGPU),
 		"!sparse "+p.Sparse,
 	)
 	if p.Sparse == "veda" {

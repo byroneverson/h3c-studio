@@ -475,6 +475,32 @@ func TestBuildInteractiveCommandsSsdInt8Order(t *testing.T) {
 	}
 }
 
+func TestRowFC2ForcedOffOnPreTensorOpsGPU(t *testing.T) {
+	// A known pre-apple10 host ignores h3's int8 surface, and row FC2 is
+	// rejected outright on GPUs without the Metal 4 API family — studio
+	// must not send it on either route, whatever the form says.
+	p := validParams()
+	p.UseInt8RowFC2 = true
+	p.NoTensorOpsGPU = true
+	inputs := t.TempDir()
+	args := BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4", "", "")
+	data, err := os.ReadFile(args[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := cfg["use-int8-row-fc2"]; has {
+		t.Errorf("pre-M5 one-shot config should omit use-int8-row-fc2: %v", cfg)
+	}
+	joined := strings.Join(BuildInteractiveCommands(p, "/in", "/work"), "\n")
+	if !strings.Contains(joined, "!use-int8-row-fc2 off") || strings.Contains(joined, "!use-int8-row-fc2 on") {
+		t.Errorf("pre-M5 REPL should force int8 row FC2 off:\n%s", joined)
+	}
+}
+
 func contains(haystack []string, needle string) bool {
 	for _, s := range haystack {
 		if s == needle {

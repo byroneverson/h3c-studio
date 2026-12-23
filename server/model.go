@@ -12,20 +12,21 @@ import (
 
 // ModelInfo is the setup check shown in the Model dialog.
 type ModelInfo struct {
-	Path         string   `json:"path"`
-	Exists       bool     `json:"exists"`
-	HasFL2VA     bool     `json:"has_fl2va"`
-	HasRef2VA    bool     `json:"has_ref2va"`
-	HasVeda      bool     `json:"has_veda"`
-	HasTextEnc8B bool     `json:"has_text_enc_8b"`
-	HasTextEnc4B bool     `json:"has_text_enc_4b"`
-	BrokenLinks  []string `json:"broken_links"`
-	SizeBytes    int64    `json:"size_bytes"`
-	H3           string   `json:"h3"`
-	H3Runs       bool     `json:"h3_runs"`
-	H3Error      string   `json:"h3_error,omitempty"`
-	FFmpeg       string   `json:"ffmpeg"`
-	FFprobe      string   `json:"ffprobe"`
+	Path         string     `json:"path"`
+	Exists       bool       `json:"exists"`
+	HasFL2VA     bool       `json:"has_fl2va"`
+	HasRef2VA    bool       `json:"has_ref2va"`
+	HasVeda      bool       `json:"has_veda"`
+	HasTextEnc8B bool       `json:"has_text_enc_8b"`
+	HasTextEnc4B bool       `json:"has_text_enc_4b"`
+	BrokenLinks  []string   `json:"broken_links"`
+	SizeBytes    int64      `json:"size_bytes"`
+	H3           string     `json:"h3"`
+	H3Runs       bool       `json:"h3_runs"`
+	H3Error      string     `json:"h3_error,omitempty"`
+	Device       DeviceInfo `json:"device"`
+	FFmpeg       string     `json:"ffmpeg"`
+	FFprobe      string     `json:"ffprobe"`
 }
 
 func (m ModelInfo) Caps() ModelCaps {
@@ -59,6 +60,7 @@ func (c *Config) InspectModel(refresh bool) ModelInfo {
 		return inspectCache.info
 	}
 	info := ModelInfo{Path: model, H3: h3, FFmpeg: c.FFmpeg, FFprobe: c.FFprobe, BrokenLinks: []string{}}
+	info.Device = c.device
 	info.Exists = DirExists(model)
 	if info.Exists {
 		info.HasFL2VA = FileExists(filepath.Join(model, "FL2VA", "transformer", "config.json"))

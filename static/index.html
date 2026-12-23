@@ -223,8 +223,9 @@
         <h3 class="blocksub">float16 (M1/M2)</h3>
         <label class="check"><input type="checkbox" id="use_f16_dit"> Use float16 DiT</label>
         <h3 class="blocksub">int8 (M5)</h3>
+        <p class="hint" id="int8Hint" hidden></p>
         <label class="check"><input type="checkbox" id="use_int8_row_fc2"> Use int8 row FC2</label>
-        <p class="hint">The kernel routes below default to the fast int8 path — uncheck one to force its slower variant for A/B debugging.</p>
+        <p class="hint" id="int8RoutesHint">The kernel routes below default to the fast int8 path — uncheck one to force its slower variant for A/B debugging.</p>
         <label class="check"><input type="checkbox" id="use_int8_mlp" checked> Use int8 MLP<em>uncheck for the BF16 MLP; cannot combine with int8 row FC2</em></label>
         <label class="check"><input type="checkbox" id="use_int8_qkv" checked> Use int8 QKV</label>
         <label class="check"><input type="checkbox" id="use_int8_attention_out" checked> Use int8 attention out</label>

@@ -409,6 +409,12 @@ func (a *App) parseRender(raw map[string]any) (RenderParams, []string) {
 		return p, []string{"session_name is required"}
 	}
 	p.Session = safeStem(p.Session)
+	// Gate row FC2 on the probed GPU: a known pre-apple10 host ignores
+	// the whole int8 surface, and h3 hard-errors on row FC2 without the
+	// Metal 4 API family — never send it there, whatever the form says.
+	if dev := a.cfg.Device(); dev.Known && !dev.TensorOps() {
+		p.NoTensorOpsGPU = true
+	}
 	exists := func(name string) bool {
 		abs, err := a.cfg.InputPath(p.Session, name)
 		return err == nil && FileExists(abs)

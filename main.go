@@ -261,9 +261,28 @@ func main() {
 		pairingCode = cfg.Auth().NewPairingCode()
 	}
 
+	// Probe the GPU once so the UI can gate the int8 options the hardware
+	// cannot run (h3 ignores them pre-apple10 and hard-errors on row FC2
+	// without the Metal 4 API family). A failed probe leaves int8 options
+	// ungated — h3's own runtime gate is the backstop.
+	device := cfg.DetectDevice()
+
 	fmt.Printf("h3 studio  →  http://%s\n", cfg.Addr())
 	fmt.Printf("  binary    %s\n", cfg.H3())
 	fmt.Printf("  model     %s\n", cfg.Model())
+	if device.Known {
+		metal4Word, opsWord := "no", "no (needs M5+)"
+		if device.Metal4 {
+			metal4Word = "yes"
+		}
+		if device.TensorOps() {
+			opsWord = "yes"
+		}
+		fmt.Printf("  device    %s — GPU family %d, Metal 4 %s (int8 tensor ops: %s)\n",
+			device.Name, device.Family, metal4Word, opsWord)
+	} else {
+		fmt.Println("  device    unknown — h3 info probe failed; int8 options left ungated")
+	}
 	fmt.Printf("  sessions  %s\n", cfg.Sessions)
 	if publicURL != "" {
 		fmt.Printf("  remote    %s  (opentunnel route; access needs the password)\n", publicURL)
