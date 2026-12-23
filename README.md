@@ -336,7 +336,8 @@ model's `veda/`, and the option is disabled until it's installed) and
 own knobs — sparsity and reference budget for Veda, tau / min-tokens /
 dense-start fraction for Sol.
 
-**LoRAs, used in place.** The **LoRAs** section takes up to 8 LoRAs. **Add +**
+**LoRAs, used in place.** The **LoRAs** subsection (inside Quality) takes up
+to 8 LoRAs. **Add +**
 opens a browser over this machine's filesystem: click folders to navigate,
 click a `.safetensors` file to choose it, click **Use this folder** for a
 directory of safetensors shards, or paste a path (absolute or starting with
