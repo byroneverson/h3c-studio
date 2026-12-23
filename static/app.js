@@ -3,10 +3,13 @@
 "use strict";
 
 const QUALITY = [
-  ["Draft", { steps: 4, layers: 50, reuse: 1, token: false }],
-  ["Fast", { steps: 20, layers: 45, reuse: 2, token: true }],
-  ["Default", { steps: 20, layers: 45, reuse: 2, token: false }],
-  ["Reference", { steps: 50, layers: 50, reuse: 1, token: false }],
+  ["Draft", { steps: 4, layers: 50, reuse: 1, token: false, sparse: "off" }],
+  // Turbo pairs with the turbo LoRA workflow; byroneverson will tune the
+  // exact recipe (steps / sparse) after his own testing — placeholder.
+  ["Turbo", { steps: 6, layers: 50, reuse: 1, token: false, sparse: "sol" }],
+  ["Fast", { steps: 20, layers: 45, reuse: 2, token: true, sparse: "off" }],
+  ["Default", { steps: 20, layers: 45, reuse: 2, token: false, sparse: "off" }],
+  ["Reference", { steps: 50, layers: 50, reuse: 1, token: false, sparse: "off" }],
 ];
 const INTERNAL_SCALES = [1, 0.75, 0.625];
 
@@ -54,6 +57,7 @@ function buildCanvasControls() {
     onclick: () => {
       $("steps").value = q.steps; $("layers").value = q.layers;
       $("reuse").value = q.reuse; $("tokenReduction").checked = q.token;
+      $("sparse").value = q.sparse; syncSparseVisibility();
       sync();
     },
   })));
@@ -131,9 +135,11 @@ function renderCanvasReadout(p) {
       "the anchor will be stretched. Choose Match input.";
   }
   const s = +$("steps").value, l = +$("layers").value, r = +$("reuse").value;
+  const t = $("tokenReduction").checked, sp = $("sparse").value;
   [...$("qualityPresets").children].forEach((b, i) => {
     const q = QUALITY[i][1];
-    b.classList.toggle("on", q.steps === s && q.layers === l && q.reuse === r);
+    b.classList.toggle("on", q.steps === s && q.layers === l && q.reuse === r &&
+      q.token === t && q.sparse === sp);
   });
 }
 
