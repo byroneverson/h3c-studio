@@ -188,8 +188,6 @@
           <label>Reference sparsity<input type="number" id="veda_reference_sparsity" step="0.05" min="0" max="0.99" value="0"></label>
         </div>
         <p class="hint" id="veda_steps_hint" hidden>The released Veda predictor was trained for 8 steps; rendering with other step counts may degrade quality (the Turbo LoRA workflow pairs with 8).</p>
-        <label class="check"><input type="checkbox" id="use_int8_row_fc2"> Fast int8 FC2<em>M5 only</em></label>
-        <label class="check"><input type="checkbox" id="use_f16_dit"> Use float16 DiT<em>M1 optimized</em></label>
         <h3 class="blocksub">LoRAs</h3>
         <div id="lora-container">
           <!-- Dynamic rows will be injected here -->
@@ -220,6 +218,24 @@
         </div>
       </div>
 
+      <div class="block">
+        <h2>Engine</h2>
+        <label class="check"><input type="checkbox" id="use_int8_row_fc2"> Fast int8 FC2<em>M5 only</em></label>
+        <label class="check"><input type="checkbox" id="use_f16_dit"> Use float16 DiT<em>M1 optimized</em></label>
+        <h3 class="blocksub">int8 kernel routes</h3>
+        <p class="hint">Checked is the fast int8 path (the engine default); uncheck one to force its slower variant for A/B debugging.</p>
+        <label class="check"><input type="checkbox" id="use_int8_mlp" checked> use_int8_mlp<em>uncheck for the BF16 MLP; cannot combine with Fast int8 FC2</em></label>
+        <label class="check"><input type="checkbox" id="use_int8_qkv" checked> use_int8_qkv</label>
+        <label class="check"><input type="checkbox" id="use_int8_attention_out" checked> use_int8_attention_out</label>
+        <label class="check"><input type="checkbox" id="use_int8_head_major_attention_out" checked> use_int8_head_major_attention_out</label>
+        <label class="check"><input type="checkbox" id="use_int8_fused_inputs" checked> use_int8_fused_inputs</label>
+        <label class="check"><input type="checkbox" id="use_int8_fused_qkv_rope" checked> use_int8_fused_qkv_rope</label>
+        <label class="check"><input type="checkbox" id="use_int8_vector_qkv_rms" checked> use_int8_vector_qkv_rms</label>
+        <label class="check"><input type="checkbox" id="use_int8_cached_scales" checked> use_int8_cached_scales</label>
+        <label class="check"><input type="checkbox" id="use_int8_fc1_known_k" checked> use_int8_fc1_known_k</label>
+        <label class="check"><input type="checkbox" id="use_int8_128t_quantizer" checked> use_int8_128t_quantizer</label>
+      </div>
+
       <template id="lora-row-template">
           <div class="lora-row">
               <span class="lora-name" title=""></span>
@@ -243,19 +259,9 @@
 
       <details class="block">
         <summary><h2>Extra Arguments</h2></summary>
-        <p class="hint">Defaults match h3.c's engine defaults (all off / match). The use_int8_* boxes are the engine's int8 kernel routes — checked means the fast int8 path (the engine default); uncheck one to darken it and force its slower variant for A/B debugging.</p>
+        <p class="hint">Defaults match h3.c's engine defaults (all off / match).</p>
         <label class="check"><input type="checkbox" id="reference_image_size"> reference_image_size = max<em>unchecked = match the reference to the render grid (engine default)</em></label>
         <label class="check"><input type="checkbox" id="use_reference_rope"> use_reference_rope<em>spatial RoPE for references</em></label>
-        <label class="check"><input type="checkbox" id="use_int8_mlp" checked> use_int8_mlp<em>uncheck for the BF16 MLP; cannot combine with Fast int8 FC2</em></label>
-        <label class="check"><input type="checkbox" id="use_int8_qkv" checked> use_int8_qkv</label>
-        <label class="check"><input type="checkbox" id="use_int8_attention_out" checked> use_int8_attention_out</label>
-        <label class="check"><input type="checkbox" id="use_int8_head_major_attention_out" checked> use_int8_head_major_attention_out</label>
-        <label class="check"><input type="checkbox" id="use_int8_fused_inputs" checked> use_int8_fused_inputs</label>
-        <label class="check"><input type="checkbox" id="use_int8_fused_qkv_rope" checked> use_int8_fused_qkv_rope</label>
-        <label class="check"><input type="checkbox" id="use_int8_vector_qkv_rms" checked> use_int8_vector_qkv_rms</label>
-        <label class="check"><input type="checkbox" id="use_int8_cached_scales" checked> use_int8_cached_scales</label>
-        <label class="check"><input type="checkbox" id="use_int8_fc1_known_k" checked> use_int8_fc1_known_k</label>
-        <label class="check"><input type="checkbox" id="use_int8_128t_quantizer" checked> use_int8_128t_quantizer</label>
       </details>
 
       <div class="block">
