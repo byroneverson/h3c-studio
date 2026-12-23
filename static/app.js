@@ -298,7 +298,7 @@ function localErrors(p) {
     e.push("int8 row FC2 cannot be combined with the BF16 MLP.");
   }
   if (p.ssd_streaming && p.use_int8_row_fc2) {
-    e.push("SSD streaming uses original BF16 weights — turn off Fast int8 FC2.");
+    e.push("SSD streaming uses original BF16 weights — turn off Use int8 row FC2.");
   }
   if (+$("core_reuse").value > 1 && +$("reuse").value > 1) {
     e.push("Core reuse and denoiser reuse cannot be combined.");
