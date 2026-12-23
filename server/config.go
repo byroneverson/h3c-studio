@@ -173,7 +173,7 @@ func (c *Config) EnsureSession(name string) (string, error) {
 	}
 	setting := filepath.Join(dir, "setting.json")
 	if !FileExists(setting) {
-		if err := writeJSONAtomic(setting, c.defaultSessionSettings(filepath.Base(dir))); err != nil {
+		if err := writeJSONAtomic(setting, defaultSessionSettings(filepath.Base(dir))); err != nil {
 			return "", err
 		}
 	}
@@ -319,7 +319,7 @@ func (c *Config) Auth() *Auth { return c.auth }
 
 func (c *Config) Addr() string { return net.JoinHostPort(c.Host, strconv.Itoa(c.Port)) }
 
-func (c *Config) defaultSessionSettings(name string) map[string]any {
+func defaultSessionSettings(name string) map[string]any {
 	return map[string]any{
 		"session_name":    safeStem(name),
 		"label":           "",
@@ -336,10 +336,11 @@ func (c *Config) defaultSessionSettings(name string) map[string]any {
 		"seed":            42,
 		"run_mode":        "oneshot",
 		"token_reduction": false,
-		// The fast int8 FC2 path: on by default only where h3 can run it
-		// (apple10 / M5+ tensor ops); everywhere else the engine ignores
-		// it, so a fresh session never asks for what it cannot use.
-		"use_int8_row_fc2":      c.device.TensorOps(),
+		// The fast int8 FC2 path: on by default everywhere — h3 ignores
+		// it where the hardware cannot run it (pre-apple10), and the
+		// server drops it on known pre-M5 hosts, so the fresh-session
+		// form keeps the engine's preferred state instead of guessing.
+		"use_int8_row_fc2":      true,
 		"ssd_streaming":         false,
 		"refs":                  []any{},
 		"dev_zero_copy_weights": "0",

@@ -360,16 +360,18 @@ GPUs and silently ignores them everywhere else — and row FC2, whose only
 effect lives inside the tensor-op int8 MLP, is rejected outright on GPUs
 without the Metal 4 API family. Studio probes the GPU once at startup
 (h3's `info` banner: device name, Apple GPU family, Metal 4; printed in
-the startup log) and gates the whole int8 subsection on it: on pre-M5
-hardware the options render unchecked and disabled with a one-line note
-naming the GPU; on M5+ they default checked — row FC2 included, the
-~2.6%-faster but slightly less numerically conservative path h3 leaves
-off by default. The server also refuses to send `use-int8-row-fc2` on a
-known pre-M5 host regardless of the form (both the one-shot config and
-the REPL commands), so a stale session can't hard-error the render; an
-unknown device (failed probe) leaves the options ungated — h3's runtime
-gate is the backstop. Note the M1 Max reports `Metal 4: yes` (API
-availability) but is *not* apple10 — the gating keys off the GPU family.
+the startup log). The int8 options keep their engine-default checked
+state on every GPU — the UI never forces them, because h3 already
+ignores what the hardware cannot run, and a forced checkbox state would
+be synced back into the session. What the probe does: a one-line note
+under the int8 heading names the GPU when the int8 surface is inert here
+("Needs an M5-class GPU — ignored on Apple M1 Max."), and the server
+refuses to send `use-int8-row-fc2` on a known pre-M5 host regardless of
+the form (both the one-shot config and the REPL commands), so a stale
+session can't hard-error the render; an unknown device (failed probe)
+leaves enforcement off — h3's runtime gate is the backstop. Note the M1
+Max reports `Metal 4: yes` (API availability) but is *not* apple10 —
+enforcement keys off the GPU family.
 
 **Canvas by aspect ratio.** Pick 16:9, 9:16, 1:1, 4:3, 3:4, 3:2, 2:3, 21:9,
 **Match input** (follows the first anchor or image reference) or Custom, then

@@ -10,31 +10,19 @@ const QUALITY = [
 ];
 const INTERNAL_SCALES = [1, 0.75, 0.625];
 
-// The int8 controls gated by GPU tensor-ops support: h3 runs them only on
-// apple10-family (M5+) silicon and silently ignores them everywhere else,
-// so on older GPUs the UI unchecks and disables them rather than pretend
-// they apply. An unknown device (probe failed) leaves them alone — h3's
-// runtime gate is the backstop.
-const INT8_CONTROL_IDS = [
-  "use_int8_row_fc2", "use_int8_mlp", "use_int8_qkv", "use_int8_attention_out",
-  "use_int8_head_major_attention_out", "use_int8_fused_inputs", "use_int8_fused_qkv_rope",
-  "use_int8_vector_qkv_rms", "use_int8_cached_scales", "use_int8_fc1_known_k",
-  "use_int8_128t_quantizer",
-];
-
+// The int8 controls keep their engine-default checked state on every GPU.
+// The UI must not force them: h3 already ignores the int8 surface it
+// cannot run (pre-apple10), the server never sends row FC2 on a known
+// pre-M5 host — and a forced checkbox state would be synced back into
+// the session's setting.json. The probe only earns a note and the
+// server-side enforcement.
 function preTensorOpsGPU() {
   const dev = state.device || {};
   return !!dev.known && (dev.family || 0) < 10;
 }
 
-function applyDeviceGating() {
+function applyDeviceHints() {
   const pre = preTensorOpsGPU();
-  for (const id of INT8_CONTROL_IDS) {
-    const el = $(id);
-    if (!el) continue;
-    el.disabled = pre;
-    if (pre) el.checked = false;
-  }
   const hint = $("int8Hint");
   if (hint) {
     hint.hidden = !pre;
@@ -296,7 +284,7 @@ function restore(p) {
   $("use_int8_cached_scales").checked = p.use_int8_cached_scales ?? true;
   $("use_int8_fc1_known_k").checked = p.use_int8_fc1_known_k ?? true;
   $("use_int8_128t_quantizer").checked = p.use_int8_128t_quantizer ?? true;
-  applyDeviceGating();
+  applyDeviceHints();
   const refs = Array.isArray(ui.refs) ? ui.refs : Array.isArray(p.refs) ? p.refs : [];
   state.refs = refs.map((ref, i) => ({
     id: ref.id || `${Date.now()}-${i}`, name: ref.name, kind: ref.kind,
@@ -1447,7 +1435,7 @@ async function init() {
   }
   if (!cfg.model_info.has_fl2va || !cfg.model_info.h3_runs) openModelModal(false);
   state.device = (cfg.model_info || {}).device || {};
-  applyDeviceGating();
+  applyDeviceHints();
   await activateSession(cfg.session);
 }
 

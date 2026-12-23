@@ -71,14 +71,12 @@ func TestDetectDevice(t *testing.T) {
 	}
 }
 
-func TestDefaultSessionSettingsRowFC2FollowsDevice(t *testing.T) {
-	cfg := &Config{}
-	cfg.device = DeviceInfo{Known: true, Family: 10}
-	if cfg.defaultSessionSettings("s1")["use_int8_row_fc2"] != true {
-		t.Error("an M5 host should default row FC2 on")
-	}
-	cfg.device = DeviceInfo{Known: true, Family: 7}
-	if cfg.defaultSessionSettings("s1")["use_int8_row_fc2"] != false {
-		t.Error("an M1 host should default row FC2 off")
+func TestDefaultSessionSettingsRowFC2DefaultsOn(t *testing.T) {
+	// Row FC2 defaults on regardless of the probed device: h3 ignores it
+	// where the hardware cannot run it, and the server drops it on known
+	// pre-M5 hosts — the fresh-session form keeps the engine's preferred
+	// state instead of guessing from hardware.
+	if defaultSessionSettings("s1")["use_int8_row_fc2"] != true {
+		t.Error("row FC2 should default on")
 	}
 }
