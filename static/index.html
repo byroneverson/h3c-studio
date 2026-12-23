@@ -218,8 +218,8 @@
         </div>
       </div>
 
-      <div class="block">
-        <h2>Engine</h2>
+      <details class="block">
+        <summary><h2>Engine</h2></summary>
         <h3 class="blocksub">float16 (M1/M2)</h3>
         <label class="check"><input type="checkbox" id="use_f16_dit"> Use float16 DiT</label>
         <h3 class="blocksub">int8 (M5)</h3>
@@ -236,7 +236,7 @@
         <label class="check"><input type="checkbox" id="use_int8_cached_scales" checked> Use int8 cached scales</label>
         <label class="check"><input type="checkbox" id="use_int8_fc1_known_k" checked> Use int8 FC1 known K</label>
         <label class="check"><input type="checkbox" id="use_int8_128t_quantizer" checked> Use int8 128T quantizer</label>
-      </div>
+      </details>
 
       <template id="lora-row-template">
           <div class="lora-row">
