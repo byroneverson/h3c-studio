@@ -506,7 +506,7 @@ func (a *App) command(w http.ResponseWriter, r *http.Request) {
 	if p.RunMode == "interactive" {
 		commands := BuildInteractiveCommands(p, inputs, "<session outputs>")
 		resp["display"] = "h3> " + strings.Join(commands, "\nh3> ")
-		resp["launch"] = displayCommand(envFor(p), append([]string{a.cfg.H3()}, BuildInteractiveLaunchArgs(p, a.cfg.Model(), a.cfg.FFmpeg, a.cfg.FFprobe)...))
+		resp["launch"] = displayCommand(envFor(p), append([]string{a.cfg.H3()}, BuildInteractiveLaunchArgs(p, a.cfg.Model(), inputs, a.cfg.FFmpeg, a.cfg.FFprobe)...))
 	} else {
 		argv := append([]string{a.cfg.H3()}, BuildOneShotArgs(p, a.cfg.Model(), inputs, "<session outputs>/take.mp4", a.cfg.FFmpeg, a.cfg.FFprobe)...)
 		resp["argv"] = argv

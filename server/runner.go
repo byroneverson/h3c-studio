@@ -699,6 +699,10 @@ func (r *Runner) ensureInteractive(p RenderParams) error {
 	}
 	r.imu.Unlock()
 	session := safeStem(p.Session)
+	inputs, err := r.cfg.SessionSubdir(session, "inputs")
+	if err != nil {
+		return err
+	}
 	outputs, err := r.cfg.SessionSubdir(session, "outputs")
 	if err != nil {
 		return err
@@ -707,7 +711,7 @@ func (r *Runner) ensureInteractive(p RenderParams) error {
 	if err != nil {
 		return err
 	}
-	args := BuildInteractiveLaunchArgs(p, r.cfg.Model(), r.cfg.FFmpeg, r.cfg.FFprobe)
+	args := BuildInteractiveLaunchArgs(p, r.cfg.Model(), inputs, r.cfg.FFmpeg, r.cfg.FFprobe)
 	cmd := exec.Command(r.cfg.H3(), args...)
 	cmd.Dir = r.cfg.Workdir()
 	// Claim a Kitty terminal regardless of this render's preview setting, so

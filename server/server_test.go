@@ -335,10 +335,14 @@ func TestBuildOneShotArgs(t *testing.T) {
 func TestBuildInteractiveLaunchArgsOmitsPrompt(t *testing.T) {
 	p := validParams()
 	p.Prompt = "a shot"
-	t.Chdir(t.TempDir())
-	got := BuildInteractiveLaunchArgs(p, "/m", "", "")
+	inputs := t.TempDir()
+	got := BuildInteractiveLaunchArgs(p, "/m", inputs, "", "")
 	if len(got) != 2 || got[0] != "--config" {
 		t.Fatalf("BuildInteractiveLaunchArgs = %q, want [--config path]", got)
+	}
+	// The config path must be absolute: h3 runs with its own working dir.
+	if got[1] != filepath.Join(inputs, "h3_active_config.json") {
+		t.Fatalf("config path = %q, want %q", got[1], filepath.Join(inputs, "h3_active_config.json"))
 	}
 	if p.Prompt != "a shot" {
 		t.Fatalf("BuildInteractiveLaunchArgs mutated caller prompt: %q", p.Prompt)

@@ -683,14 +683,17 @@ func BuildOneShotArgs(p RenderParams, model, inputs, output, ffmpeg, ffprobe str
 }
 
 // BuildInteractiveLaunchArgs returns ["--config", configPath] to start a resident REPL session.
-func BuildInteractiveLaunchArgs(p RenderParams, model, ffmpeg, ffprobe string) []string {
+func BuildInteractiveLaunchArgs(p RenderParams, model, inputs, ffmpeg, ffprobe string) []string {
 	// h3's main takes the one-shot branch whenever the launch config
 	// carries a prompt; the REPL only starts on a prompt-less config.
 	// The prompt is sent per render as the final BuildInteractiveCommands
 	// line (or typed at h3>), so omit it from the launch config.
 	launch := p
 	launch.Prompt = ""
-	configPath := writeConfigJson(launch, model, ".", "outputs/h3.mp4", ffmpeg, ffprobe)
+	// Write the launch config inside the session's inputs dir (absolute
+	// path): h3 runs with its own working directory (the binary's dir),
+	// so a cwd-relative config path is not resolvable there.
+	configPath := writeConfigJson(launch, model, inputs, "outputs/h3.mp4", ffmpeg, ffprobe)
 	return []string{"--config", configPath}
 }
 
