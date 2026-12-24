@@ -332,6 +332,35 @@ func TestBuildOneShotArgs(t *testing.T) {
 	}
 }
 
+func TestBuildInteractiveLaunchArgsOmitsPrompt(t *testing.T) {
+	p := validParams()
+	p.Prompt = "a shot"
+	t.Chdir(t.TempDir())
+	got := BuildInteractiveLaunchArgs(p, "/m", "", "")
+	if len(got) != 2 || got[0] != "--config" {
+		t.Fatalf("BuildInteractiveLaunchArgs = %q, want [--config path]", got)
+	}
+	if p.Prompt != "a shot" {
+		t.Fatalf("BuildInteractiveLaunchArgs mutated caller prompt: %q", p.Prompt)
+	}
+	data, err := os.ReadFile(got[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(data, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	// h3's main only starts the REPL for a prompt-less launch config.
+	if _, has := cfg["prompt"]; has {
+		t.Errorf("interactive launch config must omit prompt: %v", cfg["prompt"])
+	}
+	// Non-REPL launch knobs must still be seeded.
+	if cfg["model-dir"] != "/m" || cfg["frames"] != float64(22) || cfg["steps"] != float64(4) {
+		t.Errorf("interactive launch config basics = %v", cfg)
+	}
+}
+
 func TestBuildInteractiveCommands(t *testing.T) {
 	p := validParams()
 	p.Mode = "ref"
