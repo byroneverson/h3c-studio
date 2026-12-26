@@ -237,7 +237,7 @@ func TestBuildOneShotArgs(t *testing.T) {
 		"use-int8-cached-scales", "use-int8-fc1-known-k",
 		"use-int8-128t-quantizer", "dev-qwen-prefetch",
 		"dev-qwen-prefetch-depth", "dev-ffmpeg", "dev-ffprobe",
-		"use-slower-bf16-mlp",
+		"use-slower-bf16-mlp", "use-bf16-enc", "use-bf16-dec",
 	} {
 		if _, has := cfg[key]; has {
 			t.Errorf("config should omit %q: %v", key, cfg[key])
@@ -245,8 +245,10 @@ func TestBuildOneShotArgs(t *testing.T) {
 	}
 	mlpOff := false
 	depth := 4
+	bf16Off := false
 	p.UseInt8Mlp = &mlpOff
 	p.DevQwenPrefetchDepth = &depth
+	p.UseBf16Enc = &bf16Off
 	got = BuildOneShotArgs(p, "/m", inputs, "/out/take.mp4", "/usr/bin/ffmpeg", "/usr/bin/ffprobe")
 	data, err = os.ReadFile(got[1])
 	if err != nil {
@@ -261,6 +263,14 @@ func TestBuildOneShotArgs(t *testing.T) {
 	}
 	if number("dev-qwen-prefetch-depth") != 4 {
 		t.Errorf("dev-qwen-prefetch-depth = %v", cfg["dev-qwen-prefetch-depth"])
+	}
+	// An explicit false must survive omitempty (only nil drops the key);
+	// the untouched decoder flag stays omitted (engine default on).
+	if cfg["use-bf16-enc"] != false {
+		t.Errorf("use-bf16-enc = %v, want explicit false", cfg["use-bf16-enc"])
+	}
+	if _, has := cfg["use-bf16-dec"]; has {
+		t.Errorf("use-bf16-dec should stay omitted: %v", cfg)
 	}
 	if cfg["dev-ffmpeg"] != "/usr/bin/ffmpeg" || cfg["dev-ffprobe"] != "/usr/bin/ffprobe" {
 		t.Errorf("tool passthrough = %v", cfg)
@@ -393,13 +403,32 @@ func TestBuildInteractiveCommands(t *testing.T) {
 	// set explicitly even at defaults.
 	for _, want := range []string{"!first free", "!last free", "!text-enc 32b",
 		"!f16-dit off", "!reference-rope off", "!lora free", "!lup-lora free", "!lup off",
-		"!reuse 1", "!core-reuse 1", "!preview-mode estimate"} {
+		"!reuse 1", "!core-reuse 1", "!preview-mode estimate",
+		"!use-bf16-enc on", "!use-bf16-dec on"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("commands missing %q:\n%s", want, joined)
 		}
 	}
 	if strings.Contains(joined, "!lup-scale") {
 		t.Errorf("disabled lup should not set lup parameters:\n%s", joined)
+	}
+}
+
+func TestBuildInteractiveCommandsBf16Toggles(t *testing.T) {
+	p := validParams()
+	off := false
+	p.UseBf16Enc = &off
+	joined := strings.Join(BuildInteractiveCommands(p, "/in", "/work"), "\n")
+	if !strings.Contains(joined, "!use-bf16-enc off") {
+		t.Errorf("commands missing explicit encoder off:\n%s", joined)
+	}
+	if strings.Contains(joined, "!use-bf16-enc on") {
+		t.Errorf("encoder emitted as on despite explicit off:\n%s", joined)
+	}
+	// nil means the engine default (on) — a resident session must be told
+	// so explicitly rather than inherit a previous render's flip.
+	if !strings.Contains(joined, "!use-bf16-dec on") {
+		t.Errorf("nil decoder flag should emit the engine default (on):\n%s", joined)
 	}
 }
 

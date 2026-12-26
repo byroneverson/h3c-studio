@@ -199,6 +199,8 @@ function params() {
     use_int8_cached_scales: $("use_int8_cached_scales").checked,
     use_int8_fc1_known_k: $("use_int8_fc1_known_k").checked,
     use_int8_128t_quantizer: $("use_int8_128t_quantizer").checked,
+    use_bf16_enc: $("use_bf16_enc").checked,
+    use_bf16_dec: $("use_bf16_dec").checked,
   };
   try {
     p.prompt = resolvePrompt(state.promptDoc, p.refs);
@@ -290,6 +292,11 @@ function restore(p) {
   $("use_int8_cached_scales").checked = p.use_int8_cached_scales ?? true;
   $("use_int8_fc1_known_k").checked = p.use_int8_fc1_known_k ?? true;
   $("use_int8_128t_quantizer").checked = p.use_int8_128t_quantizer ?? true;
+  // Both VAE bf16 routes default on in the engine (every GPU family can
+  // run them); an explicitly saved value always wins, and sessions saved
+  // before the keys existed restore to the default rather than to false.
+  $("use_bf16_enc").checked = p.use_bf16_enc ?? true;
+  $("use_bf16_dec").checked = p.use_bf16_dec ?? true;
   applyDeviceHints();
   const refs = Array.isArray(ui.refs) ? ui.refs : Array.isArray(p.refs) ? p.refs : [];
   state.refs = refs.map((ref, i) => ({
@@ -1292,7 +1299,8 @@ function bindForm() {
     "lup_enabled", "lup_scale", "lup_denoise", "lup_steps", "lup_shift", "lup_start_offset",
     "reference_image_size", "use_reference_rope", "use_int8_mlp", "use_int8_qkv", "use_int8_attention_out",
     "use_int8_head_major_attention_out", "use_int8_fused_inputs", "use_int8_fused_qkv_rope",
-    "use_int8_vector_qkv_rms", "use_int8_cached_scales", "use_int8_fc1_known_k", "use_int8_128t_quantizer"]
+    "use_int8_vector_qkv_rms", "use_int8_cached_scales", "use_int8_fc1_known_k", "use_int8_128t_quantizer",
+    "use_bf16_enc", "use_bf16_dec"]
     .forEach((id) => $(id).addEventListener("input", sync));
   $("sparse").addEventListener("input", () => { syncSparseVisibility(); sync(); });
   $("previewToggle").addEventListener("input", () => { syncPreviewModeEnabled(); sync(); });

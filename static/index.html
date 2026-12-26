@@ -221,6 +221,10 @@
 
       <details class="block">
         <summary><h2>Engine</h2></summary>
+        <h3 class="blocksub">bfloat16</h3>
+        <p class="hint">The video VAE encoder and decoder default to bf16 weights (f32 reductions) — the memory-lean route. Uncheck one to force its f32 route for A/B debugging.</p>
+        <label class="check"><input type="checkbox" id="use_bf16_enc" checked> Use bf16 video VAE encoder</label>
+        <label class="check"><input type="checkbox" id="use_bf16_dec" checked> Use bf16 video VAE decoder</label>
         <h3 class="blocksub">float16 (M1/M2)</h3>
         <label class="check"><input type="checkbox" id="use_f16_dit"> Use float16 DiT</label>
         <h3 class="blocksub">int8 (M5)</h3>

@@ -101,9 +101,14 @@ type RenderParams struct {
 	DevZeroCopyWeights   string `json:"dev_zero_copy_weights"` // "", "0", "1" or "transformer"
 	DevQwenPrefetch      *int   `json:"dev_qwen_prefetch"`     // nil: engine default
 	DevQwenPrefetchDepth *int   `json:"dev_qwen_prefetch_depth"`
-	RunMode              string `json:"run_mode"`
-	Preview              *bool  `json:"preview"`
-	PreviewAllFrames     bool   `json:"previewAllFrames"`
+	// VAE bf16 routes: the video VAE encoder and decoder run bf16
+	// weights (f32 reductions) by default; uncheck to force the f32
+	// route for A/B debugging. nil means the engine default (on).
+	UseBf16Enc       *bool  `json:"use_bf16_enc"`
+	UseBf16Dec       *bool  `json:"use_bf16_dec"`
+	RunMode          string `json:"run_mode"`
+	Preview          *bool  `json:"preview"`
+	PreviewAllFrames bool   `json:"previewAllFrames"`
 	// PreviewMode is the engine's "preview-mode": "estimate" (default,
 	// reconstructs the clean sample) or "raw" (literal noisy sample).
 	PreviewMode string            `json:"preview_mode"`
@@ -172,6 +177,10 @@ type H3Config struct {
 	DevZeroCopyWeights   string `json:"dev-zero-copy-weights,omitempty"`
 	DevQwenPrefetch      *int   `json:"dev-qwen-prefetch,omitempty"`
 	DevQwenPrefetchDepth *int   `json:"dev-qwen-prefetch-depth,omitempty"`
+	// The bf16 VAE route toggles (h3.c use-bf16-enc / use-bf16-dec);
+	// nil omits (engine default on).
+	UseBf16Enc *bool `json:"use-bf16-enc,omitempty"`
+	UseBf16Dec *bool `json:"use-bf16-dec,omitempty"`
 	// Resolved ffmpeg/ffprobe paths, passed through so h3 uses the same
 	// binaries the studio resolved (h3 reads these as dev-ffmpeg /
 	// dev-ffprobe; the H3_FFMPEG/H3_FFPROBE env route is gone there).
@@ -596,6 +605,8 @@ func writeConfigJson(p RenderParams, model, inputs, output, ffmpeg, ffprobe stri
 		DevZeroCopyWeights:           p.DevZeroCopyWeights,
 		DevQwenPrefetch:              p.DevQwenPrefetch,
 		DevQwenPrefetchDepth:         p.DevQwenPrefetchDepth,
+		UseBf16Enc:                   p.UseBf16Enc,
+		UseBf16Dec:                   p.UseBf16Dec,
 		DevFfmpeg:                    ffmpeg,
 		DevFfprobe:                   ffprobe,
 		Profile:                      true,
@@ -763,12 +774,16 @@ func BuildInteractiveCommands(p RenderParams, inputs, outputs string) []string {
 	/* A resident REPL carries config state between renders, so every knob
 	 * that has a REPL command is set explicitly on every render — never
 	 * rely on the launch config or a previous render's values. (The
-	 * use-int8-* route toggles and dev-* knobs have no REPL commands;
-	 * they stay launch-config-only by design.) */
+	 * use-int8-* route toggles and the remaining dev-* knobs have no
+	 * REPL commands; they stay launch-config-only by design.) */
 	commands = append(commands,
 		"!text-enc "+p.TextEncSize,
 		"!f16-dit "+onOff(p.UseF16Dit),
 		"!reference-rope "+onOff(p.UseReferenceRope),
+		/* nil means the engine default (on) — say so explicitly rather
+		 * than let a resident session inherit a stale flip. */
+		"!use-bf16-enc "+onOff(p.UseBf16Enc == nil || *p.UseBf16Enc),
+		"!use-bf16-dec "+onOff(p.UseBf16Dec == nil || *p.UseBf16Dec),
 	)
 	/* Reset both LoRA sets before re-adding, so a render without LoRAs
 	 * never inherits the previous render's set. */

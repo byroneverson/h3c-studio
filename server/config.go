@@ -377,5 +377,9 @@ func defaultSessionSettings(name string) map[string]any {
 		"use_int8_cached_scales":            true,
 		"use_int8_fc1_known_k":              true,
 		"use_int8_128t_quantizer":           true,
+		// The video VAE bf16 routes: on by default in the engine (bf16
+		// weights, f32 reductions); unchecking forces the f32 route.
+		"use_bf16_enc": true,
+		"use_bf16_dec": true,
 	}
 }

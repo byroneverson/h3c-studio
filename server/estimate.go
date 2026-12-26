@@ -100,6 +100,8 @@ func sameWorkload(a, b RenderParams) bool {
 		sameBool(a.UseInt8CachedScales, b.UseInt8CachedScales) &&
 		sameBool(a.UseInt8Fc1KnownK, b.UseInt8Fc1KnownK) &&
 		sameBool(a.UseInt8128tQuantizer, b.UseInt8128tQuantizer) &&
+		sameBool(a.UseBf16Enc, b.UseBf16Enc) &&
+		sameBool(a.UseBf16Dec, b.UseBf16Dec) &&
 		a.Mode == b.Mode &&
 		a.PreviewOn() == b.PreviewOn() &&
 		a.PreviewMode == b.PreviewMode
