@@ -133,7 +133,7 @@ const tunnelCLIInstallTimeout = 10 * time.Minute
 func InstallTunnelCLI() error {
 	bin, err := exec.LookPath("brew")
 	if err != nil {
-		return errors.New("Homebrew not found on PATH — install the CLI manually: " +
+		return errors.New("homebrew not found on PATH — install the CLI manually: " +
 			"brew install anomalyco/tap/opentunnel (or: curl -fsSL https://opentunnel.xyz/install | sh)")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), tunnelCLIInstallTimeout)

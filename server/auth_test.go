@@ -409,8 +409,8 @@ func TestInstallTunnelCLIBranches(t *testing.T) {
 		dir := t.TempDir()
 		t.Setenv("PATH", dir)
 		err := InstallTunnelCLI()
-		if err == nil || !strings.Contains(err.Error(), "Homebrew not found") {
-			t.Fatalf("InstallTunnelCLI = %v, want a 'Homebrew not found' error", err)
+		if err == nil || !strings.Contains(err.Error(), "homebrew not found") {
+			t.Fatalf("InstallTunnelCLI = %v, want a 'homebrew not found' error", err)
 		}
 		if !strings.Contains(err.Error(), "brew install anomalyco/tap/opentunnel") {
 			t.Errorf("error %q lacks the manual install instructions", err)
