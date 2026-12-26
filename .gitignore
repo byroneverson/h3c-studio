@@ -8,3 +8,4 @@ __debug*
 server/h3studio
 docs/tasks/*
 .DS_Store
+studio.log
