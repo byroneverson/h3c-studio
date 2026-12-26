@@ -988,6 +988,30 @@ function bindTerminal() {
   $("resizeHandle").addEventListener("pointerup", () => { dragging = false; document.body.classList.remove("resizing"); });
 }
 
+/* ── memory monitor ─────────────────────────────────────────────── */
+
+function fmtGB(bytes) {
+  return (bytes / 1073741824).toFixed(1);
+}
+
+/** Render the header memory widget from a MemoryStats payload. Hides
+ * the widget until the first sample arrives (zero total = no data). */
+function renderMem(stats) {
+  const mon = $("memMon");
+  if (!stats || !stats.total) {
+    mon.hidden = true;
+    return;
+  }
+  mon.hidden = false;
+  mon.className = "memmon " + (stats.level || "ok");
+  $("memText").textContent = `${fmtGB(stats.available)}/${fmtGB(stats.total)} GB free`;
+  mon.title =
+    "Memory available / total — the headroom a render gets.\n" +
+    `free ${fmtGB(stats.free)} · inactive ${fmtGB(stats.inactive)} · active ${fmtGB(stats.active)}\n` +
+    `wired ${fmtGB(stats.wired)} · compressor ${fmtGB(stats.compressed)}\n` +
+    `swap used ${fmtGB(stats.swapUsed)} / ${fmtGB(stats.swapTotal)} GB`;
+}
+
 /* ── events ─────────────────────────────────────────────────────── */
 
 let eventSource = null;
@@ -1006,6 +1030,7 @@ function connect() {
         state.interactive = payload.interactive || { loaded: false };
         renderInteractive();
         renderQueue(payload.queue || []);
+        renderMem(payload.memory);
         break;
       case "queue":
         renderQueue(payload);
@@ -1045,6 +1070,9 @@ function connect() {
       case "interactive":
         state.interactive = payload;
         renderInteractive();
+        break;
+      case "memory":
+        renderMem(payload);
         break;
       default:
     }

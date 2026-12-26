@@ -247,9 +247,11 @@ func main() {
 
 	events := server.NewBroker()
 	runner := server.NewRunner(cfg, events)
+	app := server.NewApp(cfg, runner, events)
+	app.StartMemoryMonitor()
 	srv := &http.Server{
 		Addr:              cfg.Addr(),
-		Handler:           server.NewApp(cfg, runner, events),
+		Handler:           app,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

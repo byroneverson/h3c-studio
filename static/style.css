@@ -112,6 +112,14 @@ code { font: 400 11px var(--mono); color: var(--ink-2); }
 .lamp i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-hi); }
 .lamp.busy i { background: var(--amber); box-shadow: 0 0 0 3px rgba(255,180,84,.16); }
 .lamp.busy span { color: var(--amber); }
+.memmon { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--ink-2); white-space: nowrap; cursor: default; font-variant-numeric: tabular-nums; }
+.memmon[hidden] { display: none; }
+.memmon i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-hi); flex: none; }
+.memmon.ok i { background: var(--ok); }
+.memmon.tight i { background: var(--amber); box-shadow: 0 0 0 3px rgba(255,180,84,.16); }
+.memmon.critical i { background: var(--bad); box-shadow: 0 0 0 3px rgba(240,113,120,.16); }
+.memmon.tight span { color: var(--amber); }
+.memmon.critical span { color: var(--bad); }
 
 /* popup menus (session menu, take ⋮, prompt history) */
 .menuwrap { position: relative; display: inline-flex; }

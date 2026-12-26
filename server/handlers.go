@@ -23,14 +23,20 @@ type App struct {
 	cfg    *Config
 	runner *Runner
 	events *Broker
+	mem    *MemorySampler
 	mux    *http.ServeMux
 }
 
 func NewApp(cfg *Config, runner *Runner, events *Broker) *App {
-	a := &App{cfg: cfg, runner: runner, events: events, mux: http.NewServeMux()}
+	a := &App{cfg: cfg, runner: runner, events: events, mem: NewMemorySampler(events), mux: http.NewServeMux()}
 	a.routes()
 	return a
 }
+
+// StartMemoryMonitor begins the background memory sampling loop (a
+// no-op off darwin). The hello event carries the first snapshot; later
+// samples arrive as "memory" events on the same SSE stream.
+func (a *App) StartMemoryMonitor() { a.mem.Start() }
 
 // ServeHTTP applies the request guard before routing, then the auth gate
 // (password/session — see auth.go) before the mux.
@@ -378,6 +384,7 @@ func (a *App) sse(w http.ResponseWriter, r *http.Request) {
 		"queue":        a.runner.QueueState(),
 		"interactive":  a.runner.InteractiveStatus(),
 		"terminal_log": a.runner.logs.Tail(session, 64<<10),
+		"memory":       a.mem.Snapshot(),
 	}})
 	fmt.Fprintf(w, "data: %s\n\n", hello)
 	flusher.Flush()
